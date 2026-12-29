@@ -23,13 +23,13 @@ enum ClaudeUsage {
             else { return nil }
 
             let isSession = match.1 == "session"
-            let label = isSession ? "Sesión" : "Semana"
-            let model = match.2.flatMap { $0 == "all models" ? nil : $0 }
+            let window: TimeInterval = isSession ? 5 * 3600 : 7 * 86400
+            let model = match.2.flatMap { $0 == "all models" ? nil : String($0) }
             return UsageLimit(
-                label: model.map { "\(label) · \($0)" } ?? label,
+                label: UsageLimit.label(for: window, model: model),
                 isGeneral: model == nil,
                 usedPercent: usedPercent,
-                window: isSession ? 5 * 3600 : 7 * 86400,
+                window: window,
                 resetsAt: match.4.flatMap { parseReset(String($0), now: now) }
             )
         }

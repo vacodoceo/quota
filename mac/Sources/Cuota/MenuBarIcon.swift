@@ -15,14 +15,14 @@ enum MenuBarIcon {
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             for (index, provider) in Provider.allCases.enumerated() {
                 let rect = CGRect(x: CGFloat(index) * (side + gap), y: 0, width: side, height: side)
-                let remaining = usages[provider]?.tightestLimit?.remainingPercent ?? 0
+                let remaining = usages[provider]?.keyLimit?.remainingPercent ?? 0
                 draw(provider, in: rect, level: remaining / 100, isAwake: provider == suggested, context: context)
             }
             return true
         }
         image.isTemplate = true
         image.accessibilityDescription = Provider.allCases.map { provider in
-            let remaining = usages[provider]?.tightestLimit.map { Copy.percent($0.remainingPercent) }
+            let remaining = usages[provider]?.keyLimit.map { Copy.percent($0.remainingPercent) }
             return "\(provider.name): \(remaining ?? "sin datos")"
         }.joined(separator: ", ")
         return image

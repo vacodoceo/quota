@@ -1,87 +1,144 @@
-import ServiceManagement
 import SwiftUI
 import UsageKit
 
 struct PanelView: View {
     let store: UsageStore
 
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showsActions = false
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 12) {
-                headline(now: context.date)
-                ForEach(Provider.allCases) { ProviderCard(provider: $0, store: store, now: context.date) }
-                FooterView(store: store)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Provider.allCases) { ProviderTile(provider: $0, store: store, now: context.date) }
+                }
+                .padding(14)
+                Hairline()
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Provider.allCases) { ProviderSection(provider: $0, store: store, now: context.date) }
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
+                ActionBar(store: store, showsActions: $showsActions)
             }
-            .padding(16)
         }
-        .frame(width: 340)
-        .fontDesign(.rounded)
-    }
-
-    private func headline(now: Date) -> some View {
-        let (title, detail) = Copy.headline(for: store, now: now)
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 26, weight: .heavy))
-            Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        .frame(width: 360)
+        .background(colorScheme == .dark ? Color(white: 0.11) : Color(white: 0.98))
+        .overlay {
+            if showsActions {
+                Color.black.opacity(0.001).onTapGesture { showsActions = false }
+            }
         }
-        .padding(.bottom, 2)
+        .overlay(alignment: .bottomTrailing) {
+            if showsActions {
+                ActionsMenu(isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 6)
+            }
+        }
     }
 }
 
-private struct ProviderCard: View {
+private struct ProviderTile: View {
     let provider: Provider
     let store: UsageStore
     let now: Date
 
     var body: some View {
         let usage = store.usages[provider]
-        let remaining = usage?.tightestLimit?.remainingPercent
+        let suggestion = store.suggestion.flatMap { $0.provider == provider ? $0 : nil }
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                BuddyView(provider: provider, remainingPercent: remaining).frame(width: 60, height: 60)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 7) {
-                        Text(provider.name).font(.title3.weight(.bold))
-                        if isSuggested {
-                            Text("Primero")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
+        Link(destination: provider.usagePage) {
+            VStack(alignment: .leading, spacing: 8) {
+                BuddyView(provider: provider, remainingPercent: usage?.keyLimit?.remainingPercent)
+                    .frame(width: 80, height: 80)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 108)
+                    .background(provider.tint.opacity(0.13), in: .rect(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(provider.name).font(.system(size: 13, weight: .semibold)).fixedSize()
+                        Spacer(minLength: 0)
+                        if let suggestion {
+                            Text(Copy.shortRenewal(on: suggestion.resetsAt))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(provider.tint)
+                                .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
-                                .background(provider.tint, in: .capsule)
+                                .background(provider.tint.opacity(0.17), in: .rect(cornerRadius: 5))
                         }
                     }
-                    Text(Copy.mood(Mood(remainingPercent: remaining))).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Link(destination: provider.usagePage) { Image(systemName: "arrow.up.right").fontWeight(.semibold) }
+                    Text(Copy.summary(
+                        usage: usage, error: store.errors[provider], isSuggested: suggestion != nil, now: now
+                    ))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
-                    .help("Abrir la página de uso")
-                    .accessibilityLabel("Abrir la página de uso de \(provider.name)")
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("Abrir la página de uso de \(provider.name)")
+    }
+}
+
+private struct ProviderSection: View {
+    let provider: Provider
+    let store: UsageStore
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(provider.name)
+                Spacer()
+                if store.usages[provider] != nil { Text("Te queda") }
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+
             if let error = store.errors[provider] {
                 Text(LocalizedStringKey(error))
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 5)
             }
-            if let usage {
-                ForEach(usage.limits) { LimitRow(limit: $0, tint: provider.tint, now: now) }
+            if let usage = store.usages[provider] {
+                ForEach(usage.limits) { limit in
+                    Row(symbol: symbol(for: limit), tint: provider.tint, title: limit.label,
+                        detail: Copy.renewal(on: limit.resetsAt, now: now)) {
+                        QuotaBar(
+                            quota: limit.remainingPercent / 100,
+                            tint: limit.remainingPercent <= 20 ? .red : provider.tint
+                        )
+                        Text(Copy.percent(limit.remainingPercent))
+                            .font(.system(size: 13, weight: .semibold))
+                            .monospacedDigit()
+                            .frame(width: 38, alignment: .trailing)
+                    }
+                }
             }
-            if provider == .claude {
-                ClaudeResetsRow(store: store, now: now)
-            } else if let resets = store.freeResets(for: provider, now: now) {
-                FreeResetsRow(resets: resets, tint: provider.tint, now: now)
+            switch provider {
+            case .claude: ClaudeResetsRow(store: store, now: now)
+            case .chatGPT:
+                if let resets = store.freeResets(for: provider, now: now) {
+                    let expiration = resets.nextExpiresAt.map(Copy.day)
+                    Row(symbol: "ticket.fill", title: "Resets gratis", detail: resets.available == 0 ? nil : expiration.map {
+                        resets.available == 1 ? "Vence \($0)" : "El próximo vence \($0)"
+                    }) { ResetCount(count: resets.available) }
+                }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(provider.tint.opacity(0.12), in: .rect(cornerRadius: 20))
     }
 
-    private var isSuggested: Bool { store.suggestion?.provider == provider }
-
+    private func symbol(for limit: UsageLimit) -> String {
+        if !limit.isGeneral { return "sparkles" }
+        return (limit.window ?? 0) < 86400 ? "clock" : "calendar"
+    }
 }
 
 private struct ClaudeResetsRow: View {
@@ -93,9 +150,22 @@ private struct ClaudeResetsRow: View {
     @State private var expiration = Date.now
 
     var body: some View {
+        let resets = store.freeResets(for: .claude, now: now)
+        let detail = resets?.nextExpiresAt.map { "\(resets?.available == 1 ? "Vence" : "Vencen") \(Copy.day($0))" }
+
+        Button(action: edit) {
+            Row(symbol: "ticket.fill", title: "Resets gratis", detail: detail ?? "Claude no los informa: anótalos aquí") {
+                if let resets { ResetCount(count: resets.available) }
+                Image(systemName: "pencil").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("Editar los resets gratis de Claude")
+
         if isEditing {
             VStack(alignment: .leading, spacing: 8) {
-                Stepper("Resets gratis: \(count)", value: $count, in: 0...20)
+                Stepper("Tengo \(count)", value: $count, in: 0...20)
                 DatePicker("Vencen", selection: $expiration, in: now...).datePickerStyle(.stepperField)
                 HStack {
                     Link("Ver cuántos tengo", destination: Provider.claude.usagePage)
@@ -103,20 +173,10 @@ private struct ClaudeResetsRow: View {
                     Button("Listo", action: save).keyboardShortcut(.defaultAction)
                 }
             }
-            .font(.caption)
+            .font(.system(size: 12))
             .controlSize(.small)
-        } else {
-            HStack {
-                if let resets = store.freeResets(for: .claude, now: now) {
-                    FreeResetsRow(resets: resets, tint: Provider.claude.tint, now: now)
-                    Spacer()
-                    Button("Editar", systemImage: "pencil", action: edit).labelStyle(.iconOnly)
-                } else {
-                    Button("Anotar resets gratis", systemImage: "ticket", action: edit)
-                }
-            }
-            .font(.caption)
-            .buttonStyle(.borderless)
+            .padding(10)
+            .background(.primary.opacity(0.06), in: .rect(cornerRadius: 8))
         }
     }
 
@@ -124,7 +184,7 @@ private struct ClaudeResetsRow: View {
         let resets = store.freeResets(for: .claude, now: now)
         count = resets?.available ?? 1
         expiration = resets?.nextExpiresAt ?? now.addingTimeInterval(30 * 86400)
-        isEditing = true
+        isEditing.toggle()
     }
 
     private func save() {
@@ -133,112 +193,60 @@ private struct ClaudeResetsRow: View {
     }
 }
 
-private struct FreeResetsRow: View {
-    let resets: FreeResets
-    let tint: Color
-    let now: Date
+private struct ResetCount: View {
+    let count: Int
 
     var body: some View {
-        if resets.available > 0 {
-            HStack(spacing: 7) {
-                HStack(spacing: -5) {
-                    ForEach(0..<min(resets.available, 4), id: \.self) { index in
-                        Image(systemName: "ticket.fill").rotationEffect(.degrees(index.isMultiple(of: 2) ? -14 : 8))
-                    }
-                }
-                Text(Copy.freeResets(resets, now: now))
-            }
-            .font(.caption.weight(.bold))
-            .foregroundStyle(tint)
-        } else {
-            Label(Copy.freeResets(resets, now: now), systemImage: "ticket").font(.caption).foregroundStyle(.secondary)
-        }
+        Text(count == 0 ? "Ninguno" : "\(count)")
+            .font(.system(size: 13, weight: count == 0 ? .regular : .semibold))
+            .foregroundStyle(count == 0 ? .secondary : .primary)
     }
 }
 
-private struct LimitRow: View {
-    let limit: UsageLimit
-    let tint: Color
-    let now: Date
+private struct Row<Accessory: View>: View {
+    let symbol: String
+    var tint: Color?
+    let title: String
+    let detail: String?
+    @ViewBuilder let accessory: Accessory
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(limit.label).font(.callout.weight(.medium))
-                Spacer()
-                Text(Copy.percent(limit.remainingPercent)).font(.title3.weight(.bold)).monospacedDigit()
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(tint == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+                .frame(width: 26, height: 26)
+                .background(
+                    tint.map { AnyShapeStyle($0.gradient) } ?? AnyShapeStyle(.primary.opacity(0.09)),
+                    in: .rect(cornerRadius: 7)
+                )
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary) }
             }
-            QuotaBar(
-                quota: limit.remainingPercent / 100,
-                time: limit.remainingTimeFraction(at: now),
-                tint: limit.remainingPercent <= 20 ? .red : tint
-            )
-            Text(Copy.renewal(of: limit, now: now)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            .lineLimit(1)
+            Spacer(minLength: 4)
+            accessory
         }
+        .frame(height: 40)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// The bar is the quota left and the tick is the time left: a bar past the tick means there is quota to spare.
 private struct QuotaBar: View {
     let quota: Double
-    let time: Double?
     let tint: Color
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary).frame(height: 8)
-                Capsule().fill(tint).frame(width: geometry.size.width * quota, height: 8)
-                if let time {
-                    Capsule()
-                        .fill(.primary)
-                        .frame(width: 3)
-                        .offset(x: geometry.size.width * time - 1.5)
-                }
-            }
+        ZStack(alignment: .leading) {
+            Capsule().fill(.primary.opacity(0.11))
+            Capsule().fill(tint).frame(width: 64 * quota)
         }
-        .frame(height: 14)
-        .help("La marca es el tiempo que queda. Si la barra la pasa, te sobra cuota.")
+        .frame(width: 64, height: 4)
+        .accessibilityHidden(true)
     }
 }
 
-private struct FooterView: View {
-    let store: UsageStore
-    @State private var sendsAlerts = Preferences.sendsAlerts
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
-
-    var body: some View {
-        HStack {
-            if let updatedAt = store.updatedAt {
-                Text("Actualizado \(Copy.time(updatedAt))").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if store.isRefreshing {
-                ProgressView().controlSize(.small)
-            } else {
-                Button("Actualizar", systemImage: "arrow.clockwise") { Task { await store.refresh() } }
-                    .keyboardShortcut("r")
-            }
-            Menu {
-                Toggle("Avisarme de la cuota", isOn: $sendsAlerts)
-                Toggle("Abrir al iniciar sesión", isOn: $opensAtLogin)
-                Divider()
-                Button("Salir de Cuota") { NSApp.terminate(nil) }.keyboardShortcut("q")
-            } label: {
-                Image(systemName: "ellipsis")
-            }
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Opciones")
-        }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .menuStyle(.borderlessButton)
-        .onChange(of: sendsAlerts) { _, enabled in Preferences.sendsAlerts = enabled }
-        .onChange(of: opensAtLogin) { _, enabled in
-            try? enabled ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
-            opensAtLogin = SMAppService.mainApp.status == .enabled
-        }
-    }
+private struct Hairline: View {
+    var body: some View { Rectangle().fill(.primary.opacity(0.09)).frame(height: 1) }
 }

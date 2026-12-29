@@ -1,8 +1,8 @@
 import Foundation
 
 public enum Provider: String, CaseIterable, Identifiable, Sendable {
-    case chatGPT
     case claude
+    case chatGPT
 
     public var id: Self { self }
 
@@ -46,6 +46,14 @@ public struct UsageLimit: Codable, Equatable, Identifiable, Sendable {
 
     public var id: String { label }
 
+    static func label(for window: TimeInterval?, model: String? = nil) -> String {
+        let subject = model ?? "Límite"
+        guard let window else { return subject }
+        let hours = Int(window / 3600)
+        if hours == 168 { return "\(subject) semanal" }
+        return hours < 24 ? "\(subject) de \(hours) horas" : "\(subject) de \(hours / 24) días"
+    }
+
     public var remainingPercent: Double { min(100, max(0, 100 - usedPercent)) }
 
     public func remainingTimeFraction(at now: Date) -> Double? {
@@ -78,6 +86,15 @@ public struct Usage: Codable, Equatable, Sendable {
     public var tightestLimit: UsageLimit? {
         limits.filter(\.isGeneral).min { $0.remainingPercent < $1.remainingPercent }
     }
+
+    public var longestLimit: UsageLimit? {
+        limits.filter(\.isGeneral).max { ($0.window ?? 0) < ($1.window ?? 0) }
+    }
+
+    /// The limit that best sums up the subscription: the longest one, unless a shorter one is about to block it.
+    public var keyLimit: UsageLimit? {
+        tightestLimit.flatMap { $0.remainingPercent <= 20 ? $0 : longestLimit }
+    }
 }
 
 public struct UsageError: LocalizedError, Sendable {
@@ -96,7 +113,7 @@ public struct Suggestion: Equatable, Sendable {
         let candidates = Provider.allCases.compactMap { provider -> (suggestion: Suggestion, rate: Double)? in
             guard let usage = usages[provider],
                   let tightest = usage.tightestLimit, tightest.remainingPercent > 5,
-                  let longest = usage.limits.filter(\.isGeneral).max(by: { ($0.window ?? 0) < ($1.window ?? 0) }),
+                  let longest = usage.longestLimit,
                   let resetsAt = longest.resetsAt
             else { return nil }
 

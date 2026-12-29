@@ -3,61 +3,24 @@ import UsageKit
 
 /// Everything Cuota says.
 enum Copy {
-    @MainActor static func headline(for store: UsageStore, now: Date) -> (title: String, detail: String) {
-        if let suggestion = store.suggestion {
-            let provider = suggestion.provider
-            let deadline = "Su \(percent(suggestion.remainingPercent)) se pierde \(moment(suggestion.resetsAt))."
-            return ("Primero \(provider.name)", [deadline, canWait(besides: suggestion, in: store)].compactMap { $0 }.joined(separator: " "))
+    static func summary(usage: Usage?, error: String?, isSuggested: Bool, now: Date) -> String {
+        guard let limit = usage?.keyLimit else { return error == nil ? "Preguntando…" : "No pude leerlo" }
+        let deadline = limit.resetsAt.flatMap { date -> String? in
+            guard date > now else { return nil }
+            return Calendar.current.isDateInToday(date) ? "las \(time(date))" : day(date)
         }
-        if store.updatedAt == nil { return ("Preguntando…", "Dame unos segundos.") }
-
-        let returns = Provider.allCases.compactMap { provider in
-            store.usages[provider]?.tightestLimit?.resetsAt.map { (provider: provider, date: $0) }
-        }
-        guard let next = returns.filter({ $0.date > now }).min(by: { $0.date < $1.date }) else {
-            return ("No sé qué decirte", "No pude leer tu cuota.")
-        }
-        return ("Hora de un café", "No queda cuota. \(next.provider.name) vuelve en \(countdown(to: next.date, from: now)).")
+        if limit.remainingPercent <= 5 { return deadline.map { "Sin cuota hasta \($0)" } ?? "Sin cuota" }
+        if isSuggested { return "Aprovecha el \(percent(limit.remainingPercent)) que te queda" }
+        return ["Te queda \(percent(limit.remainingPercent))", deadline.map { "hasta \($0)" }]
+            .compactMap { $0 }.joined(separator: " ")
     }
 
-    /// Explains why the other provider isn't first even when it has more quota left.
-    @MainActor private static func canWait(besides suggestion: Suggestion, in store: UsageStore) -> String? {
-        for other in Provider.allCases where other != suggestion.provider {
-            guard let usage = store.usages[other], let tightest = usage.tightestLimit, tightest.remainingPercent > 5,
-                  let resetsAt = usage.limits.filter(\.isGeneral).compactMap(\.resetsAt).max(),
-                  resetsAt > suggestion.resetsAt
-            else { continue }
-            return "\(other.name) puede esperar: su \(percent(tightest.remainingPercent)) dura hasta \(moment(resetsAt))."
-        }
-        return nil
+    static func renewal(on date: Date?, now: Date) -> String {
+        guard let date else { return "Sin fecha de renovación" }
+        return date > now ? "Se renueva \(moment(date))" : "Ya se renovó"
     }
 
-    static func mood(_ mood: Mood) -> String {
-        switch mood {
-        case .thriving: "Con todo"
-        case .fine: "Bien, gracias"
-        case .worried: "Dosifícame"
-        case .asleep: "Zzz…"
-        case .unknown: "¿Hola?"
-        }
-    }
-
-    static func renewal(of limit: UsageLimit, now: Date) -> String {
-        guard let resetsAt = limit.resetsAt else { return "Sin fecha de renovación" }
-        guard resetsAt > now else { return "Ya se renovó" }
-        return "Vuelve \(moment(resetsAt)) · en \(countdown(to: resetsAt, from: now))"
-    }
-
-    static func freeResets(_ resets: FreeResets, now: Date) -> String {
-        let count = switch resets.available {
-        case 0: "Sin resets gratis"
-        case 1: "1 reset gratis"
-        default: "\(resets.available) resets gratis"
-        }
-        guard resets.available > 0, let expiration = resets.nextExpiresAt else { return count }
-        let subject = resets.available == 1 ? "vence" : "el próximo vence"
-        return "\(count) · \(subject) en \(countdown(to: expiration, from: now))"
-    }
+    static func shortRenewal(on date: Date) -> String { "Se renueva \(day(date))" }
 
     static func notification(
         for alert: QuotaAlert, usages: [Provider: Usage], now: Date
@@ -67,7 +30,7 @@ enum Copy {
             let title = limit.remainingPercent <= 5
                 ? "\(provider.name) se está quedando dormido"
                 : "A \(provider.name) le queda \(percent(limit.remainingPercent))"
-            let renewal = limit.resetsAt.map { "Su \(limit.label.lowercased()) vuelve \(moment($0))." }
+            let renewal = limit.resetsAt.map { "Su \(limit.label.lowercased()) se renueva \(moment($0))." }
             let backup = Provider.allCases
                 .filter { $0 != provider }
                 .compactMap { other in usages[other]?.tightestLimit.map { (other, $0.remainingPercent) } }
@@ -86,19 +49,17 @@ enum Copy {
 
     static func time(_ date: Date) -> String { format(date, "HH:mm") }
 
-    private static func countdown(to date: Date, from now: Date) -> String {
-        let minutes = max(0, Int((date.timeIntervalSince(now) / 60).rounded()))
-        let (days, hours) = (minutes / 1440, minutes % 1440 / 60)
-        if days > 0 { return "\(days) d \(hours) h" }
-        if hours > 0 { return "\(hours) h \(minutes % 60) min" }
-        return "\(minutes) min"
+    static func day(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "hoy" }
+        if Calendar.current.isDateInTomorrow(date) { return "mañana" }
+        return format(date, isThisWeek(date) ? "'el' EEEE" : "'el' d 'de' MMMM")
     }
 
     private static func moment(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "hoy \(time(date))" }
-        if Calendar.current.isDateInTomorrow(date) { return "mañana \(time(date))" }
-        return format(date, "EEE d HH:mm")
+        isThisWeek(date) ? "\(day(date)), \(time(date))" : day(date)
     }
+
+    private static func isThisWeek(_ date: Date) -> Bool { date.timeIntervalSinceNow < 6 * 86400 }
 
     private static func format(_ date: Date, _ pattern: String) -> String {
         let formatter = DateFormatter()

@@ -18,7 +18,7 @@ private let now = date("2026-12-29T14:00:00Z")
     """
     let limits = try ClaudeUsage.parse(text, now: now).limits
 
-    #expect(limits.map(\.label) == ["Sesión", "Semana", "Semana · Fable"])
+    #expect(limits.map(\.label) == ["Límite de 5 horas", "Límite semanal", "Fable semanal"])
     #expect(limits.map(\.isGeneral) == [true, true, false])
     #expect(limits.map(\.remainingPercent) == [72, 70, 99])
     #expect(limits.map(\.resetsAt) == [
@@ -70,7 +70,7 @@ func parsesClaudeResets(text: String, expected: String) {
     """
     let usage = CodexUsage.usage(from: try JSONDecoder().decode(CodexUsage.RateLimits.self, from: Data(json.utf8)))
 
-    #expect(usage.limits.map(\.label) == ["Sesión", "Semana", "Semana · Otro"])
+    #expect(usage.limits.map(\.label) == ["Límite de 5 horas", "Límite semanal", "Otro semanal"])
     #expect(usage.limits.map(\.isGeneral) == [true, true, false])
     #expect(usage.freeResets == FreeResets(available: 2, nextExpiresAt: Date(timeIntervalSince1970: 1_799_200_000)))
 }
@@ -115,4 +115,15 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
         }
     }
     #expect(kinds == [expected].compactMap { $0 })
+}
+
+@Test func summarizesWithTheLongestLimitUnlessAShorterOneIsAboutToBlock() {
+    func usage(session: Double) -> Usage {
+        Usage(limits: [
+            UsageLimit(label: "5 horas", isGeneral: true, usedPercent: 100 - session, window: 5 * 3600, resetsAt: nil),
+            UsageLimit(label: "Semana", isGeneral: true, usedPercent: 30, window: 7 * 86400, resetsAt: nil),
+        ], freeResets: nil)
+    }
+    #expect(usage(session: 50).keyLimit?.label == "Semana")
+    #expect(usage(session: 10).keyLimit?.label == "5 horas")
 }

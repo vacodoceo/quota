@@ -71,13 +71,13 @@ enum CodexUsage {
 
         let limits = ([general] + others).enumerated().flatMap { index, bucket in
             [bucket.primary, bucket.secondary].compactMap { $0 }.map { window in
-                let label = label(forMinutes: window.windowDurationMins)
+                let duration = window.windowDurationMins.map { TimeInterval($0 * 60) }
                 let name = bucket.limitName ?? bucket.limitId ?? "Otro"
                 return UsageLimit(
-                    label: index == 0 ? label : "\(label) · \(name)",
+                    label: UsageLimit.label(for: duration, model: index == 0 ? nil : name),
                     isGeneral: index == 0,
                     usedPercent: window.usedPercent,
-                    window: window.windowDurationMins.map { TimeInterval($0 * 60) },
+                    window: duration,
                     resetsAt: window.resetsAt.map { Date(timeIntervalSince1970: $0) }
                 )
             }
@@ -98,14 +98,5 @@ enum CodexUsage {
 
     private static func envelope(_ line: String) -> Envelope? {
         try? JSONDecoder().decode(Envelope.self, from: Data(line.utf8))
-    }
-
-    private static func label(forMinutes minutes: Int?) -> String {
-        switch minutes {
-        case nil: "Límite"
-        case 10080: "Semana"
-        case let minutes? where minutes < 1440: "Sesión"
-        case let minutes?: "\(minutes / 1440) días"
-        }
     }
 }
