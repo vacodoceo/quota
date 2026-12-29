@@ -6,6 +6,15 @@ private func date(_ iso: String) -> Date { try! Date(iso, strategy: .iso8601) }
 
 private let now = date("2026-12-29T14:00:00Z")
 
+@Test func showsOnlyTheProvidersInUse() {
+    #expect(Provider.inUse(choices: [:], missingTools: []) == [.claude, .chatGPT])
+    #expect(Provider.inUse(choices: [:], missingTools: [.chatGPT]) == [.claude])
+    #expect(Provider.inUse(choices: [:], missingTools: [.claude, .chatGPT]) == [.claude, .chatGPT])
+    #expect(Provider.inUse(choices: [.claude: false], missingTools: []) == [.chatGPT])
+    #expect(Provider.inUse(choices: [.chatGPT: true], missingTools: [.chatGPT]) == [.claude, .chatGPT])
+    #expect(Provider.inUse(choices: [.claude: false], missingTools: [.chatGPT]) == [.chatGPT])
+}
+
 @Test func parsesClaudeLimits() throws {
     let text = """
     You are currently using your subscription to power your Claude Code usage

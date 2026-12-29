@@ -7,21 +7,21 @@ enum MenuBarIcon {
     private static let side: CGFloat = 16
     private static let gap: CGFloat = 4
 
-    static func image(style: BuddyStyle, usages: [Provider: Usage], suggested: Provider?) -> NSImage {
-        let count = CGFloat(Provider.allCases.count)
+    static func image(style: BuddyStyle, providers: [Provider], usages: [Provider: Usage], suggested: Provider?) -> NSImage {
+        let count = CGFloat(providers.count)
         let size = NSSize(width: count * side + (count - 1) * gap, height: side)
 
         let image = NSImage(size: size, flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            for (index, provider) in Provider.allCases.enumerated() {
+            for (index, provider) in providers.enumerated() {
                 let rect = CGRect(x: CGFloat(index) * (side + gap), y: 0, width: side, height: side)
                 let remaining = usages[provider]?.keyLimit?.remainingPercent ?? 0
-                draw(style.silhouette(provider), in: rect, level: remaining / 100, isAwake: provider == suggested, context: context)
+                draw(style.silhouette(provider), in: rect, level: remaining / 100, isAwake: provider == suggested || providers.count == 1 && remaining > 5, context: context)
             }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = Provider.allCases.map { provider in
+        image.accessibilityDescription = providers.map { provider in
             let remaining = usages[provider]?.keyLimit.map { Copy.percent($0.remainingPercent) }
             return "\(provider.name): \(remaining ?? "sin datos")"
         }.joined(separator: ", ")

@@ -36,7 +36,7 @@ struct ActionBar: View {
 }
 
 private enum MenuItem: Hashable {
-    case buddy(BuddyChoice), pets, alert(QuotaAlert.Kind), allowAlerts, openAtLogin, updateByItself, checkForUpdates, quit
+    case buddy(BuddyChoice), provider(Provider), alert(QuotaAlert.Kind), allowAlerts, openAtLogin, updateByItself, checkForUpdates, quit
 
     static let buddies = BuddyStyle.allCases.map { MenuItem.buddy(BuddyChoice($0)) } + [.buddy(.daily)]
     static let buddyColumns = 3
@@ -45,7 +45,7 @@ private enum MenuItem: Hashable {
     static func rows(canAlert: Bool) -> [[MenuItem]] {
         stride(from: 0, to: buddies.count, by: buddyColumns).map {
             Array(buddies[$0..<min($0 + buddyColumns, buddies.count)])
-        } + [[.pets], canAlert ? QuotaAlert.Kind.allCases.map(MenuItem.alert) : [.allowAlerts], [.openAtLogin], [.updateByItself, .checkForUpdates], [.quit]]
+        } + [Provider.allCases.map(MenuItem.provider), canAlert ? QuotaAlert.Kind.allCases.map(MenuItem.alert) : [.allowAlerts], [.openAtLogin], [.updateByItself, .checkForUpdates], [.quit]]
     }
 }
 
@@ -82,13 +82,13 @@ private struct MenuCursor {
 }
 
 struct ActionsMenu: View {
+    let store: UsageStore
     let notifier: Notifier
     let updater: Updater
     @Binding var isPresented: Bool
     @Environment(\.theme) private var theme
 
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
-    @AppStorage(Preferences.showsPetsKey) private var showsPets = false
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var cursor = MenuCursor(MenuItem.buddies[0])
 
@@ -102,7 +102,14 @@ struct ActionsMenu: View {
                     .help("Cambia todos los días")
             }
             Hairline().padding(.vertical, 5)
-            item(.pets) { ActionRow(title: "Mascotas en la pantalla", symbol: "pin", isOn: showsPets, isHighlighted: $0) }
+            ChipRow(title: "Mostrar", symbol: "eye") {
+                ForEach(Provider.allCases) { provider in
+                    let isShown = store.providers.contains(provider)
+                    item(.provider(provider)) { Chip(title: provider.name, isOn: isShown, isHighlighted: $0) }
+                        .help(isShown ? "Esconder \(provider.name)" : "Mostrar \(provider.name)")
+                        .accessibilityAddTraits(isShown ? .isSelected : [])
+                }
+            }
             ChipRow(title: "Avisar", symbol: "bell") {
                 if notifier.needsPermission {
                     item(.allowAlerts) { Chip(title: "Activar…", isOn: true, isHighlighted: $0) }
@@ -157,7 +164,7 @@ struct ActionsMenu: View {
     private func choose(_ item: MenuItem) {
         switch item {
         case .buddy(let choice): buddy = choice
-        case .pets: showsPets.toggle()
+        case .provider(let provider): store.toggle(provider)
         case .alert(let kind): Preferences.toggle(kind)
         case .allowAlerts: notifier.askPermission()
         case .openAtLogin:

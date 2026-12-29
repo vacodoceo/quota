@@ -16,20 +16,23 @@ struct PanelView: View {
             panel(now: context.date).environment(\.theme, theme).foregroundStyle(theme.ink)
         }
         .frame(width: 360)
+        // The panel keeps its state while closed.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in showsActions = false }
     }
 
     private func panel(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
-                ForEach(Provider.allCases) { ProviderTile(provider: $0, store: store, now: now) }
+                ForEach(store.providers) { ProviderTile(provider: $0, store: store, now: now) }
             }
             .padding(14)
             Hairline()
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Provider.allCases) { ProviderSection(provider: $0, store: store, now: now) }
+                ForEach(store.providers) { ProviderSection(provider: $0, store: store, now: now) }
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 8)
+            PetsRow()
             AlertsNotice(notifier: notifier)
             ActionBar(store: store, showsActions: $showsActions)
         }
@@ -41,7 +44,7 @@ struct PanelView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if showsActions {
-                ActionsMenu(notifier: notifier, updater: updater, isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 3)
+                ActionsMenu(store: store, notifier: notifier, updater: updater, isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 3)
             }
         }
     }
@@ -57,15 +60,16 @@ private struct ProviderTile: View {
     var body: some View {
         let usage = store.usages[provider]
         let suggestion = store.suggestion.flatMap { $0.provider == provider ? $0 : nil }
+        let isAlone = store.providers.count == 1
 
         Link(destination: provider.usagePage) {
             VStack(alignment: .leading, spacing: 8) {
                 BuddyView(
                     style: theme.style, provider: provider, remainingPercent: usage?.keyLimit?.remainingPercent
                 )
-                    .frame(width: 80, height: 80)
+                    .frame(width: isAlone ? 100 : 80, height: isAlone ? 100 : 80)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 108)
+                    .frame(height: isAlone ? 132 : 108)
                     .background { TileBackground(tint: provider.tint) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
@@ -136,6 +140,13 @@ private struct ProviderSection: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 5)
+                if store.providers.count > 1 {
+                    Button { store.toggle(provider) } label: {
+                        Chip(title: "No uso \(provider.name)", isOn: false, inkOpacity: 0.85, isHighlighted: false)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 5)
+                }
             case nil: EmptyView()
             }
             if let usage = store.usages[provider] {

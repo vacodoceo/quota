@@ -46,7 +46,7 @@ struct QuotaApp: App {
             PanelView(store: store, notifier: notifier, updater: updater)
         } label: {
             Image(nsImage: MenuBarIcon.image(
-                style: buddy.style(on: store.updatedAt ?? .now), usages: store.usages, suggested: store.suggestion?.provider
+                style: buddy.style(on: store.updatedAt ?? .now), providers: store.providers, usages: store.usages, suggested: store.suggestion?.provider
             ))
         }
         .menuBarExtraStyle(.window)

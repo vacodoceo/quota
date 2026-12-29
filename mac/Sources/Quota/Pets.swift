@@ -42,9 +42,14 @@ final class Pets {
             window = nil
             return
         }
-        guard window == nil else { return settle(animated: false) }
+        if let window {
+            (window.contentView as? PetsHandle)?.providers = store.providers
+            window.setContentSize(PetsView.size(count: store.providers.count))
+            return settle(animated: false)
+        }
         let window = Self.overlay(PetsView(store: store, state: state))
         let handle = PetsHandle(content: window.contentView!)
+        handle.providers = store.providers
         handle.onHover = { [weak self] in self?.hover($0) }
         handle.onDrag = { [weak self] in self?.hideBubble() }
         handle.onDrop = { [weak self] in self?.drop() }
@@ -93,12 +98,12 @@ final class Pets {
         guard state.hovered != provider else { return }
         state.hovered = provider
         hideBubble()
-        guard let provider, let window, popover?.isShown != true else { return }
+        guard let provider, let index = store.providers.firstIndex(of: provider), let window, popover?.isShown != true else { return }
         let bubble = Self.overlay(PetBubble(provider: provider, store: store))
         bubble.ignoresMouseEvents = true
         let area = (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame
         let size = bubble.frame.size
-        let center = window.frame.minX + window.frame.width * (CGFloat(provider.index) + 0.5) / CGFloat(Provider.allCases.count)
+        let center = window.frame.minX + window.frame.width * (CGFloat(index) + 0.5) / CGFloat(store.providers.count)
         let isAbove = window.frame.maxY + size.height < area.maxY
         bubble.setFrameOrigin(NSPoint(
             x: min(max(center - size.width / 2, area.minX), area.maxX - size.width),
@@ -152,6 +157,7 @@ private final class PetsState {
 
 /// Tells clicks from drags and follows the pointer, even when another app is active.
 private final class PetsHandle: NSView {
+    var providers: [Provider] = []
     var onHover: (Provider?) -> Void = { _ in }
     var onDrag: () -> Void = {}
     var onDrop: () -> Void = {}
@@ -189,8 +195,8 @@ private final class PetsHandle: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let position = convert(event.locationInWindow, from: nil).x / bounds.width
-        let index = Int(position * CGFloat(Provider.allCases.count))
-        onHover(Provider.allCases.indices.contains(index) ? Provider.allCases[index] : nil)
+        let index = Int(position * CGFloat(providers.count))
+        onHover(providers.indices.contains(index) ? providers[index] : nil)
     }
 
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
@@ -229,6 +235,10 @@ private final class PetsHandle: NSView {
 }
 
 private struct PetsView: View {
+    private static let side: CGFloat = 60
+    private static let gap: CGFloat = 6
+    private static let margin: CGFloat = 12
+
     let store: UsageStore
     let state: PetsState
 
@@ -237,13 +247,13 @@ private struct PetsView: View {
 
     var body: some View {
         let style = buddy.style(on: store.updatedAt ?? .now)
-        HStack(spacing: 6) {
-            ForEach(Provider.allCases) { provider in
+        HStack(spacing: Self.gap) {
+            ForEach(store.providers) { provider in
                 BuddyView(
                     style: style, provider: provider,
                     remainingPercent: store.usages[provider]?.keyLimit?.remainingPercent
                 )
-                .frame(width: 60, height: 60)
+                .frame(width: Self.side, height: Self.side)
                 .background {
                     // The minimal body is see-through, and the desktop would show behind it.
                     if style == .minimal {
@@ -254,7 +264,12 @@ private struct PetsView: View {
                 .environment(\.isExcited, state.hovered == provider)
             }
         }
-        .padding(12)
+        .padding(Self.margin)
+    }
+
+    static func size(count: Int) -> NSSize {
+        let count = CGFloat(count)
+        return NSSize(width: count * side + (count - 1) * gap + 2 * margin, height: side + 2 * margin)
     }
 }
 
@@ -291,8 +306,4 @@ private struct PetBubble: View {
         .padding(8)
         .environment(\.theme, theme)
     }
-}
-
-private extension Provider {
-    var index: Int { Self.allCases.firstIndex(of: self)! }
 }

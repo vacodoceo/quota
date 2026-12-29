@@ -35,6 +35,14 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The providers someone uses: the ones they picked or, until they do, the ones whose CLI is installed. Never empty.
+    public static func inUse(choices: [Provider: Bool], missingTools: Set<Provider>) -> [Provider] {
+        let used = allCases.filter { choices[$0] ?? !missingTools.contains($0) }
+        guard used.isEmpty else { return used }
+        let notHidden = allCases.filter { choices[$0] != false }
+        return notHidden.isEmpty ? allCases : notHidden
+    }
+
     public func readUsage() async throws -> Usage {
         switch self {
         case .chatGPT: try await CodexUsage.read()

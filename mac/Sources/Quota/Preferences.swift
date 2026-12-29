@@ -42,6 +42,18 @@ enum Preferences {
         set { encode(newValue, "readAt") }
     }
 
+    /// Whether to show each provider, once the user picks. See `Provider.inUse`.
+    static var providerChoices: [String: Bool] {
+        get { decode("providerChoices") ?? [:] }
+        set { encode(newValue, "providerChoices") }
+    }
+
+    /// Remembered so the app opens showing only the providers in use.
+    static var missingTools: [String] {
+        get { decode("missingTools") ?? [] }
+        set { encode(newValue, "missingTools") }
+    }
+
     private static func decode<Value: Decodable>(_ key: String) -> Value? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
     }

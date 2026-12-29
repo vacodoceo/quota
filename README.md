@@ -8,7 +8,7 @@ Cuánta cuota te queda en ChatGPT (Codex) y Claude, cuándo se renueva y cuál c
 
 ## Instalar
 
-Necesitas macOS 14 y las CLI de [Codex](https://github.com/openai/codex) y [Claude Code](https://github.com/anthropics/claude-code) con la sesión de tu suscripción iniciada: Quota les pregunta el uso a ellas, sin pedirte claves ni leer tokens. Con una sola también funciona.
+Necesitas macOS 14 y las CLI de [Codex](https://github.com/openai/codex) y [Claude Code](https://github.com/anthropics/claude-code) con la sesión de tu suscripción iniciada: Quota les pregunta el uso a ellas, sin pedirte claves ni leer tokens. Si usas solo una, Quota se adapta.
 
 1. Descarga `Quota.zip` desde [Releases](https://github.com/vacodoceo/quota/releases/latest), descomprímelo y mueve `Quota.app` a Aplicaciones.
 2. Ábrela. macOS la va a bloquear, porque no está notarizada por Apple.
@@ -26,9 +26,11 @@ Se abre sola al iniciar el Mac; eso se cambia en el menú **Más** (⌘K). El me
 
 En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
 
+**Solo Claude o solo ChatGPT.** Quota muestra los servicios cuya CLI tengas instalada. Si tienes ambas y usas una, esconde la otra en **Más**, en la fila **Mostrar**: no la consulta ni te avisa de ella.
+
 **Personajes.** En **Más** (⌘K) eliges entre Mínimo, Garabato, Sticker, Mochi y Bitbots, o "Al azar", que cambia todos los días y pasa por todos antes de repetir. Cada uno trae su propio tema: tipografía, íconos, colores y formas.
 
-**Mascotas en la pantalla.** Actívalas en **Más** y los personajes flotan sobre todas tus apps. Arrástralos adonde quieras; cerca de un borde se anclan. Al pasar el mouse muestran la cuota, con un clic abren el panel y con clic derecho se esconden.
+**Mascotas en la pantalla.** Actívalas en el panel y los personajes flotan sobre todas tus apps. Arrástralos adonde quieras; cerca de un borde se anclan. Al pasar el mouse muestran la cuota, con un clic abren el panel y con clic derecho se esconden.
 
 **Lectura.** Quota consulta cada 10 minutos. Si Claude responde que le preguntan muy seguido, espera 20 minutos y mientras tanto muestra el último dato, con su hora.
 

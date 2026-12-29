@@ -29,6 +29,7 @@ final class UsageStore {
     private(set) var readAt: [Provider: Date]
     private(set) var updatedAt: Date?
     private(set) var isRefreshing = false
+    private var choices: [Provider: Bool] = [:]
 
     @ObservationIgnored var onAlerts: ([QuotaAlert]) -> Void = { _ in }
     @ObservationIgnored private var lastSeen = Preferences.lastSeen
@@ -48,8 +49,33 @@ final class UsageStore {
 
     var suggestion: Suggestion? { Suggestion.best(in: usages, now: .now) }
 
+    var providers: [Provider] {
+        Provider.inUse(choices: choices, missingTools: Set(problems.filter { $0.value == .missingTool }.keys))
+    }
+
+    /// The last one always stays.
+    func toggle(_ provider: Provider) {
+        let isShown = providers.contains(provider)
+        guard !isShown || providers.count > 1 else { return }
+        choices[provider] = !isShown
+        if isShown {
+            usages[provider] = nil
+            problems[provider] = nil
+        } else {
+            usages[provider] = lastSeen[provider.rawValue]
+            Task {
+                while isRefreshing { try? await Task.sleep(for: .seconds(0.5)) }
+                await refresh(only: provider)
+            }
+        }
+        Preferences.providerChoices = Dictionary(uniqueKeysWithValues: choices.map { ($0.rawValue, $1) })
+    }
+
     func startPolling() {
         for provider in Provider.allCases {
+            choices[provider] = Preferences.providerChoices[provider.rawValue]
+            if Preferences.missingTools.contains(provider.rawValue) { problems[provider] = .missingTool }
+            guard choices[provider] != false, problems[provider] == nil else { continue }
             usages[provider] = lastSeen[provider.rawValue]
             readAt[provider] = Preferences.readAt[provider.rawValue]
         }
@@ -67,8 +93,10 @@ final class UsageStore {
     }
 
     /// `isForced` also asks the providers that wanted a pause.
-    func refresh(isForced: Bool = false) async {
-        let providers = Provider.allCases.filter { isForced || pausedUntil[$0, default: .distantPast] <= .now }
+    func refresh(isForced: Bool = false, only chosen: Provider? = nil) async {
+        let providers = Provider.allCases.filter {
+            choices[$0] != false && (chosen == nil || $0 == chosen) && (isForced || pausedUntil[$0, default: .distantPast] <= .now)
+        }
         guard !isRefreshing, !providers.isEmpty else { return }
         isRefreshing = true
         defer { isRefreshing = false }
@@ -84,7 +112,8 @@ final class UsageStore {
                     }
                 }
             }
-            for await (provider, result) in group {
+            // Hidden while it was being read.
+            for await (provider, result) in group where choices[provider] != false {
                 switch result {
                 case .success(let usage):
                     if let old = lastSeen[provider.rawValue] {
@@ -99,11 +128,13 @@ final class UsageStore {
                 case .failure(let error):
                     let problem = ReadProblem(error)
                     problems[provider] = problem
+                    if problem == .missingTool { usages[provider] = nil }
                     pausedUntil[provider] = problem == .busy ? .now + Self.busyPause : nil
                 }
             }
         }
         Preferences.lastSeen = lastSeen
+        Preferences.missingTools = problems.filter { $0.value == .missingTool }.map(\.key.rawValue).sorted()
         Preferences.readAt = Dictionary(uniqueKeysWithValues: readAt.map { ($0.rawValue, $1) })
         if !alerts.isEmpty { onAlerts(alerts) }
     }
