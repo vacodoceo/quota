@@ -1,16 +1,28 @@
-# ai-usage
+# Quota
 
-El uso de tus suscripciones de ChatGPT (Codex) y Claude: cuánto te queda, cuándo se renueva cada cuota, qué resets gratis de Codex tienes y cuál conviene usar primero. Viene en dos formas: **Quota**, una app para la barra de menú del Mac, y un dashboard web local.
+Cuánta cuota te queda en ChatGPT (Codex) y Claude, cuándo se renueva y cuál conviene usar primero, en la barra de menú de tu Mac.
 
-## Quota, la app de Mac
+![Los cinco personajes, en claro y oscuro](docs/characters.png)
 
-Requiere macOS 14 y las CLI de `codex` y `claude` con tu sesión iniciada. Para compilarla hace falta Xcode.
+<img src="docs/panel.png" width="360" alt="El panel de Quota con el selector de personajes">
+
+## Instalar
+
+Necesitas macOS 14 y las CLI de [Codex](https://github.com/openai/codex) y [Claude Code](https://github.com/anthropics/claude-code) con la sesión de tu suscripción iniciada: Quota les pregunta el uso a ellas, sin pedirte claves ni leer tokens. Con una sola también funciona.
+
+1. Descarga `Quota.zip` desde [Releases](https://github.com/vacodoceo/quota/releases/latest), descomprímelo y mueve `Quota.app` a Aplicaciones.
+2. Ábrela. macOS la va a bloquear, porque no está notarizada por Apple.
+3. Ve a **Ajustes del Sistema → Privacidad y seguridad** y elige **Abrir igualmente**.
+
+O compílala tú, con Xcode instalado:
 
 ```bash
 ./mac/build-app.sh --install
 ```
 
-Queda en Aplicaciones y se abre sola al iniciar el Mac; eso se cambia en el menú **Más** (⌘K).
+## Cómo funciona
+
+Se abre sola al iniciar el Mac; eso se cambia en el menú **Más** (⌘K).
 
 En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
 
@@ -20,16 +32,20 @@ En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que
 
 **Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.
 
-La firma del script solo sirve en el Mac donde se compiló. Para repartirla hay que firmarla con un certificado Developer ID y notarizarla.
+`./mac/build-app.sh --zip` arma el archivo que se publica en Releases.
 
 Está inspirada en [CodexBar](https://github.com/steipete/CodexBar), de Peter Steinberger, pero no usa su código. Los tests corren con `swift test` dentro de `mac`.
 
-## Dashboard: requisitos
+## Dashboard web
+
+El repo también trae un dashboard local con los mismos datos, para macOS o Linux.
+
+### Requisitos
 
 - macOS o Linux, con Node 20 o superior.
 - Las CLI con tu sesión iniciada: `codex login` y `claude`. Si te falta una, la otra se muestra igual.
 
-## Dashboard: uso
+### Uso
 
 Desde la carpeta del repo:
 
@@ -39,7 +55,7 @@ node bin/ai-usage.js
 
 Abre `http://localhost:4141`, o un puerto libre si ese está ocupado.
 
-## Integrarlo en otra cosa
+### Integrarlo en otra cosa
 
 - `node bin/ai-usage.js --json` imprime todo en JSON, útil para una statusline, Raycast o un script.
 - `GET http://localhost:4141/api/usage` entrega lo mismo mientras el dashboard está corriendo. Guarda el resultado 5 minutos; con `?refresh` lo vuelve a leer.
@@ -78,7 +94,7 @@ Todo corre en tu computador y nadie más ve tu uso. El uso sale de cada CLI, sin
 
 Ambas salidas pueden cambiar cuando se actualizan las CLI. Si una deja de leerse, el dashboard muestra el error en su tarjeta.
 
-## Dashboard: tests
+### Tests
 
 ```bash
 npm test

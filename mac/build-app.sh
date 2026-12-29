@@ -1,13 +1,19 @@
 #!/bin/bash
-# Builds build/Quota.app, signed for this Mac only. With --install, replaces the one in Applications and opens it.
+# Builds build/Quota.app, signed for this Mac only.
+#   --install  replaces the one in Applications and opens it
+#   --zip      packs a universal, ad hoc signed build/Quota.zip to share
 set -euo pipefail
 cd "$(dirname "$0")"
 
-swift build -c release
+BUILD=(swift build -c release)
+[[ "${1:-}" == --zip ]] && BUILD+=(--arch arm64 --arch x86_64)
+"${BUILD[@]}"
 APP=build/Quota.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp "$(swift build -c release --show-bin-path)/Quota" "$APP/Contents/MacOS/Quota"
+cp "$("${BUILD[@]}" --show-bin-path)/Quota" "$APP/Contents/MacOS/Quota"
+# Debug symbols carry this Mac's folder names.
+strip -S -x "$APP/Contents/MacOS/Quota"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -28,6 +34,7 @@ PLIST
 
 # A development certificate keeps macOS permissions between builds; an ad hoc signature loses them.
 IDENTITY=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
+[[ "${1:-}" == --zip ]] && IDENTITY=-
 codesign --force --sign "${IDENTITY:--}" "$APP"
 if [[ "${1:-}" == --install ]]; then
   pkill -x Quota || true
@@ -35,6 +42,9 @@ if [[ "${1:-}" == --install ]]; then
   cp -R "$APP" /Applications/
   open /Applications/Quota.app
   echo "Instalada en /Applications/Quota.app"
+elif [[ "${1:-}" == --zip ]]; then
+  ditto -c -k --keepParent "$APP" build/Quota.zip
+  echo "Lista: $PWD/build/Quota.zip"
 else
   echo "Lista: $PWD/$APP"
 fi
