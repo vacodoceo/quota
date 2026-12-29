@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uso de AI</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f6f4, #131412);
+    --card: light-dark(#ffffff, #1c1e1b);
+    --text: light-dark(#1b1c1a, #ecede9);
+    --muted: light-dark(#6a6d66, #989c93);
+    --line: light-dark(#e3e4df, #2d302b);
+    --track: light-dark(#e9eae5, #2a2d28);
+    --ok: light-dark(#2f7d5b, #57b98c);
+    --warn: light-dark(#b26a00, #e0a040);
+    --high: light-dark(#c0392b, #ec7063);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  main { max-width: 900px; margin: 0 auto; padding: 48px 20px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 28px; }
+  h1 { margin: 0; font-size: 28px; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+  h2 { margin: 0; font-size: 18px; }
+  p { margin: 0; }
+  a { color: inherit; }
+  .muted { color: var(--muted); font-size: 13px; }
+  header p { margin-top: 6px; }
+  button {
+    flex: none;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.55; cursor: progress; }
+  #providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+  article { padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
+  .limit { margin-bottom: 20px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; }
+  .row strong { font-weight: 600; }
+  .bar { position: relative; height: 8px; margin: 7px 0 6px; border-radius: 4px; background: var(--track); }
+  .fill { height: 100%; border-radius: 4px; background: var(--ok); }
+  .warn .fill { background: var(--warn); }
+  .high .fill { background: var(--high); }
+  .pace { position: absolute; top: -3px; width: 2px; height: 14px; border-radius: 1px; background: var(--text); opacity: 0.55; }
+  .free { padding-top: 16px; border-top: 1px solid var(--line); }
+  .free.available { color: var(--ok); font-weight: 600; }
+  .error { color: var(--high); }
+  footer { margin-top: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 id="headline">Leyendo tu uso…</h1>
+      <p id="detail" class="muted">Puede tardar unos segundos.</p>
+    </div>
+    <button id="refresh">Actualizar</button>
+  </header>
+  <section id="providers"></section>
+  <footer class="muted">
+    <p>La marca vertical muestra cuánto del período ya pasó: si la barra la supera, vas más rápido que tu cuota.</p>
+    <p id="updated"></p>
+  </footer>
+</main>
+<script type="module">
+  const POLL_MS = 5 * 60_000
+  const $ = (id) => document.getElementById(id)
+  const dateFormat = new Intl.DateTimeFormat('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const timeFormat = new Intl.DateTimeFormat('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  let usage = null
+
+  function el(tag, className, ...children) {
+    const node = document.createElement(tag)
+    if (className) node.className = className
+    node.append(...children)
+    return node
+  }
+
+  function timeUntil(iso) {
+    const minutes = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60_000))
+    const days = Math.floor(minutes / 1440)
+    const hours = Math.floor((minutes % 1440) / 60)
+    if (days) return `${days} d ${hours} h`
+    if (hours) return `${hours} h ${minutes % 60} min`
+    return `${minutes} min`
+  }
+
+  function resetText(iso) {
+    if (!iso) return 'Sin fecha de renovación'
+    if (new Date(iso) <= Date.now()) return 'Ya se renovó; actualiza para ver el nuevo período'
+    return `Se renueva en ${timeUntil(iso)} · ${dateFormat.format(new Date(iso))}`
+  }
+
+  function limitNode({ label, usedPercent, windowMinutes, resetsAt }) {
+    const level = usedPercent >= 90 ? 'high' : usedPercent >= 70 ? 'warn' : ''
+    const used = Math.min(100, Math.max(0, usedPercent))
+    const fill = el('div', 'fill')
+    fill.style.width = `${used}%`
+    const bar = el('div', 'bar', fill)
+    bar.setAttribute('role', 'progressbar')
+    bar.setAttribute('aria-label', label)
+    bar.setAttribute('aria-valuenow', used)
+
+    if (windowMinutes && resetsAt) {
+      const elapsed = 100 - ((new Date(resetsAt) - Date.now()) / 60_000 / windowMinutes) * 100
+      if (elapsed >= 0 && elapsed <= 100) {
+        const pace = el('div', 'pace')
+        pace.style.left = `calc(${elapsed}% - 1px)`
+        bar.append(pace)
+      }
+    }
+    return el(
+      'div',
+      `limit ${level}`,
+      el('div', 'row', el('span', '', label), el('strong', '', `${Math.round(usedPercent)}% usado`)),
+      bar,
+      el('p', 'muted', resetText(resetsAt)),
+    )
+  }
+
+  function freeResetsNode({ freeResets, url }) {
+    if (!freeResets) {
+      const link = el('a', '', 'su página de uso')
+      link.href = url
+      link.target = '_blank'
+      link.rel = 'noreferrer'
+      return el('p', 'free muted', 'Resets gratis: revísalos en ', link, '.')
+    }
+    const { available, nextExpiresAt } = freeResets
+    if (!available) return el('p', 'free muted', 'Sin resets gratis disponibles.')
+    const count = available === 1 ? '1 reset gratis disponible' : `${available} resets gratis disponibles`
+    return el('p', 'free available', nextExpiresAt ? `${count} · el próximo vence en ${timeUntil(nextExpiresAt)}` : count)
+  }
+
+  function providerNode(provider) {
+    const link = el('a', 'muted', 'Ver en la web')
+    link.href = provider.url
+    link.target = '_blank'
+    link.rel = 'noreferrer'
+    const top = el('div', 'top', el('h2', '', provider.name), link)
+    if (provider.error) return el('article', '', top, el('p', 'error', provider.error))
+    return el('article', '', top, ...provider.limits.map(limitNode), freeResetsNode(provider))
+  }
+
+  function render() {
+    if (!usage) return
+    const { suggestion, providers, fetchedAt } = usage
+    const suggested = providers.find(({ id }) => id === suggestion?.id)
+    $('headline').textContent = suggested ? `Usa ${suggested.name} primero` : 'Uso de tus suscripciones'
+    $('detail').textContent = suggested
+      ? `Le queda ${Math.round(suggestion.remainingPercent)}% de la cuota y se renueva en ${timeUntil(suggestion.resetsAt)}. Lo que no uses se pierde.`
+      : 'Ninguna tiene cuota disponible o no se pudo leer.'
+    $('providers').replaceChildren(...providers.map(providerNode))
+    $('updated').textContent = `Actualizado a las ${timeFormat.format(new Date(fetchedAt))}.`
+  }
+
+  async function load(refresh = false) {
+    $('refresh').disabled = true
+    try {
+      const response = await fetch(refresh ? '/api/usage?refresh' : '/api/usage')
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      usage = await response.json()
+      render()
+    } catch {
+      if (!usage) $('headline').textContent = 'No pude leer tu uso'
+      $('detail').textContent = 'Sin conexión con el servidor local. Revisa que ai-usage siga corriendo.'
+    } finally {
+      $('refresh').disabled = false
+    }
+  }
+
+  $('refresh').addEventListener('click', () => load(true))
+  setInterval(load, POLL_MS)
+  setInterval(render, 30_000)
+  load()
+</script>
+</body>
+</html>

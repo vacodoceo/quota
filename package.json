@@ -1,0 +1,22 @@
+{
+  "name": "ai-usage",
+  "version": "0.1.0",
+  "description": "Dashboard local con el uso y los resets de tus suscripciones de ChatGPT (Codex) y Claude",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "ai-usage": "bin/ai-usage.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "public"
+  ],
+  "scripts": {
+    "start": "node bin/ai-usage.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
