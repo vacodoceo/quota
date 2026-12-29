@@ -153,6 +153,13 @@ private final class PetsHandle: NSView {
     var onDrop: () -> Void = {}
     var onClick: (NSView) -> Void = { _ in }
 
+    private struct Press {
+        let pointer, origin: NSPoint
+        var isDragging = false
+    }
+
+    private var press: Press?
+
     init(content: NSView) {
         super.init(frame: content.frame)
         content.autoresizingMask = [.width, .height]
@@ -185,21 +192,27 @@ private final class PetsHandle: NSView {
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
     override func mouseExited(with event: NSEvent) { onHover(nil) }
 
+    // Separate events instead of a tracking loop, which would hold the animation while dragging.
     override func mouseDown(with event: NSEvent) {
         guard let window else { return }
-        let press = NSEvent.mouseLocation
-        let origin = window.frame.origin
-        var isDragging = false
-        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), next.type != .leftMouseUp {
-            let pointer = NSEvent.mouseLocation
-            let offset = NSPoint(x: pointer.x - press.x, y: pointer.y - press.y)
-            // A shaky click is still a click.
-            guard isDragging || hypot(offset.x, offset.y) > 4 else { continue }
-            if !isDragging { onDrag() }
-            isDragging = true
-            window.setFrameOrigin(NSPoint(x: origin.x + offset.x, y: origin.y + offset.y))
-        }
-        isDragging ? onDrop() : onClick(self)
+        press = Press(pointer: NSEvent.mouseLocation, origin: window.frame.origin)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let window, let press else { return }
+        let pointer = NSEvent.mouseLocation
+        let offset = NSPoint(x: pointer.x - press.pointer.x, y: pointer.y - press.pointer.y)
+        // A shaky click is still a click.
+        guard press.isDragging || hypot(offset.x, offset.y) > 4 else { return }
+        if !press.isDragging { onDrag() }
+        self.press?.isDragging = true
+        window.setFrameOrigin(NSPoint(x: press.origin.x + offset.x, y: press.origin.y + offset.y))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let press else { return }
+        self.press = nil
+        press.isDragging ? onDrop() : onClick(self)
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -217,7 +230,6 @@ private struct PetsView: View {
 
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     @Environment(\.colorScheme) private var colorScheme
-    @State private var isResting = false
 
     var body: some View {
         let style = buddy.style(on: store.updatedAt ?? .now)
@@ -239,16 +251,6 @@ private struct PetsView: View {
             }
         }
         .padding(12)
-        .environment(\.isResting, isResting && state.hovered == nil)
-        .task {
-            // They are always on screen, so they move for a while and then rest to save energy.
-            while !Task.isCancelled {
-                isResting = false
-                try? await Task.sleep(for: .seconds(5))
-                isResting = true
-                try? await Task.sleep(for: .seconds(20))
-            }
-        }
     }
 }
 

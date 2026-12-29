@@ -84,31 +84,39 @@ struct Stage: View {
     @State private var level: Double = 0
     @State private var hover: Double = 0
     @State private var isOnScreen = false
-    @State private var clock = PausableClock()
-    @Environment(\.isResting) private var isResting
+    @State private var time = Double.random(in: 0..<60)
     @Environment(\.isExcited) private var isExcited
 
     private var holdsStill: Bool { isStill || reduceMotion }
-    private var isPaused: Bool { !isOnScreen || holdsStill || isResting }
+    private var isPaused: Bool { !isOnScreen || holdsStill }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / framesPerSecond, paused: isPaused)) { context in
-            FrameCanvas(level: level, hover: hover, draw: { canvas, level, hover in
-                draw(&canvas, Pose(
-                    provider: provider, mood: Mood(remainingPercent: remainingPercent), isDark: colorScheme == .dark,
-                    time: holdsStill ? 1.5 : clock.time(at: context.date),
-                    level: level, hover: hover
-                ))
-            })
-        }
+        FrameCanvas(level: level, hover: hover, draw: { [time] canvas, level, hover in
+            draw(&canvas, Pose(
+                provider: provider, mood: Mood(remainingPercent: remainingPercent), isDark: colorScheme == .dark,
+                time: holdsStill ? 1.5 : time, level: level, hover: hover
+            ))
+        })
         .background(ScreenVisibilityReader(isOnScreen: $isOnScreen))
         .contentShape(.rect)
         .onHover(perform: excite)
         .onChange(of: isExcited) { excite(isExcited) }
-        .onChange(of: isPaused, initial: true) { clock.setPaused(isPaused, at: .now) }
+        .task(id: isPaused) { await run() }
         .onAppear(perform: fill)
         .onChange(of: remainingPercent, fill)
         .accessibilityHidden(true)
+    }
+
+    /// Advances the time while visible, so characters resume from the pose they stopped at. `TimelineView` would wake up
+    /// at the screen's refresh rate, whatever the frame rate asked for.
+    private func run() async {
+        var last = ContinuousClock.now
+        while !isPaused, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1 / framesPerSecond), tolerance: .milliseconds(4))
+            let now = ContinuousClock.now
+            time += (now - last) / .seconds(1)
+            last = now
+        }
     }
 
     private func excite(_ isExcited: Bool) {
@@ -123,27 +131,8 @@ struct Stage: View {
 extension EnvironmentValues {
     /// Draws characters without motion, for thumbnails.
     @Entry var isStill = false
-    /// Freezes characters where they are.
-    @Entry var isResting = false
     /// Makes characters react as if the pointer were over them.
     @Entry var isExcited = false
-}
-
-/// Time that only advances while running, so characters resume from the pose they stopped at.
-private struct PausableClock {
-    private var elapsed = Double.random(in: 0..<60)
-    private var startedAt: Date?
-
-    func time(at date: Date) -> Double { elapsed + (startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0) }
-
-    mutating func setPaused(_ isPaused: Bool, at date: Date) {
-        if isPaused {
-            elapsed = time(at: date)
-            startedAt = nil
-        } else if startedAt == nil {
-            startedAt = date
-        }
-    }
 }
 
 private struct FrameCanvas: View, Animatable {
