@@ -23,14 +23,24 @@ struct BuddyView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var level: Double = 0
     @State private var isTickled = false
+    @State private var isOnScreen = false
 
     var body: some View {
         let shape = BuddyShape(provider: provider)
+        let agitation = isTickled ? 2.0 : 1.0
         ZStack {
             shape.fill(provider.tint.opacity(0.22))
-            Liquid(level: level).fill(provider.tint.gradient).clipShape(shape)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !isOnScreen || reduceMotion)) { context in
+                let time = context.date.timeIntervalSinceReferenceDate
+                ZStack {
+                    Liquid(level: level, agitation: agitation, phase: 2 - time * 1.7).fill(provider.tint.opacity(0.45))
+                    Liquid(level: level, agitation: agitation, phase: time * 2.4).fill(provider.tint.gradient)
+                }
+            }
+            .clipShape(shape)
             Face(mood: Mood(remainingPercent: remainingPercent))
         }
+        .background(ScreenVisibilityReader(isOnScreen: $isOnScreen))
         .rotationEffect(.degrees(isTickled ? 10 : 0))
         .scaleEffect(isTickled ? 1.08 : 1)
         .onHover { hovering in
@@ -70,26 +80,70 @@ struct BuddyShape: Shape {
 }
 
 private struct Liquid: Shape {
-    var level: Double
+    /// Even a full body leaves some room at the top, so the waves always show.
+    private static let fullHeight = 0.88
 
-    var animatableData: Double {
-        get { level }
-        set { level = newValue }
+    var level: Double
+    var agitation: Double
+    let phase: Double
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(level, agitation) }
+        set { (level, agitation) = (newValue.first, newValue.second) }
     }
 
     func path(in rect: CGRect) -> Path {
         guard level > 0 else { return Path() }
-        // A full or empty body has no visible surface, so the wave fades out at both ends.
-        let wave = rect.height * 0.035 * min(1, min(level, max(0, 1 - level)) * 8)
-        let surface = rect.maxY - rect.height * level
+        let surface = rect.maxY - rect.height * level * Self.fullHeight
+        let wave = rect.height * 0.05 * agitation * min(1, level * 8)
         return Path { path in
             path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-            for step in 0...24 {
-                let x = Double(step) / 24
-                path.addLine(to: CGPoint(x: rect.minX + rect.width * x, y: surface + wave * sin(x * 3 * .pi)))
+            for step in 0...32 {
+                let x = Double(step) / 32
+                let y = surface + wave * sin(x * 2.4 * .pi + phase)
+                path.addLine(to: CGPoint(x: rect.minX + rect.width * x, y: y))
             }
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
             path.closeSubpath()
+        }
+    }
+}
+
+/// The panel's views stay alive while it is closed, so the waves need to know when to stop.
+private struct ScreenVisibilityReader: NSViewRepresentable {
+    @Binding var isOnScreen: Bool
+
+    func makeNSView(context: Context) -> ReaderView {
+        ReaderView { isOnScreen = $0 }
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {}
+
+    final class ReaderView: NSView {
+        private let onChange: (Bool) -> Void
+
+        init(onChange: @escaping (Bool) -> Void) {
+            self.onChange = onChange
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            guard let window else { return onChange(false) }
+            center.addObserver(
+                self, selector: #selector(report), name: NSWindow.didChangeOcclusionStateNotification, object: window
+            )
+            report()
+        }
+
+        @objc private func report() {
+            let isVisible = window?.occlusionState.contains(.visible) ?? false
+            DispatchQueue.main.async { [onChange] in onChange(isVisible) }
         }
     }
 }
