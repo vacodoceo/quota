@@ -150,14 +150,17 @@ private struct ScreenVisibilityReader: NSViewRepresentable {
 
 private struct Face: View {
     let mood: Mood
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        // The panel's translucent background hides anything drawn here with the hierarchical styles.
+        let ink = GraphicsContext.Shading.color(colorScheme == .dark ? .white : Color(white: 0.12))
         Canvas { context, size in
             let unit = size.width / 100
             func point(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * unit, y: y * unit) }
             func stroke(_ build: (inout Path) -> Void) {
                 context.stroke(
-                    Path(build), with: .foreground, style: StrokeStyle(lineWidth: 5 * unit, lineCap: .round)
+                    Path(build), with: ink, style: StrokeStyle(lineWidth: 5 * unit, lineCap: .round)
                 )
             }
 
@@ -169,7 +172,7 @@ private struct Face: View {
                     stroke { $0.move(to: point(x - 5, 46)); $0.addLine(to: point(x + 5, 46)) }
                 default:
                     let eye = CGRect(x: (x - 5) * unit, y: 38 * unit, width: 10 * unit, height: 14 * unit)
-                    context.fill(Path(ellipseIn: eye), with: .foreground)
+                    context.fill(Path(ellipseIn: eye), with: ink)
                 }
             }
 
@@ -179,19 +182,18 @@ private struct Face: View {
                 mouth.move(to: point(38, 60))
                 mouth.addQuadCurve(to: point(62, 60), control: point(50, 82))
                 mouth.closeSubpath()
-                context.fill(mouth, with: .foreground)
+                context.fill(mouth, with: ink)
             case .fine:
                 stroke { $0.move(to: point(41, 62)); $0.addQuadCurve(to: point(59, 62), control: point(50, 71)) }
             case .worried:
                 stroke { $0.move(to: point(41, 68)); $0.addQuadCurve(to: point(59, 68), control: point(50, 58)) }
             case .asleep:
                 let mouth = CGRect(x: 46 * unit, y: 60 * unit, width: 8 * unit, height: 9 * unit)
-                context.fill(Path(ellipseIn: mouth), with: .foreground)
+                context.fill(Path(ellipseIn: mouth), with: ink)
             case .unknown:
                 stroke { $0.move(to: point(43, 64)); $0.addLine(to: point(57, 64)) }
             }
         }
-        .foregroundStyle(.primary.opacity(0.85))
     }
 }
 

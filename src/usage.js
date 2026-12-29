@@ -5,7 +5,7 @@ const HOUR_MS = 3_600_000
 const EXHAUSTED_PERCENT = 95
 
 const PROVIDERS = [
-  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/codex/settings/usage', read: readCodexUsage },
+  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/settings/usage', read: readCodexUsage },
   { id: 'claude', name: 'Claude', url: 'https://claude.ai/settings/usage', read: readClaudeUsage },
 ]
 

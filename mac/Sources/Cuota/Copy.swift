@@ -5,10 +5,9 @@ import UsageKit
 enum Copy {
     @MainActor static func headline(for store: UsageStore, now: Date) -> (title: String, detail: String) {
         if let suggestion = store.suggestion {
-            return (
-                "Dale con \(suggestion.provider.name)",
-                "Le queda \(percent(suggestion.remainingPercent)) y se renueva \(moment(suggestion.resetsAt)). Lo que no uses se pierde."
-            )
+            let provider = suggestion.provider
+            let deadline = "Su \(percent(suggestion.remainingPercent)) se pierde \(moment(suggestion.resetsAt))."
+            return ("Primero \(provider.name)", [deadline, canWait(besides: suggestion, in: store)].compactMap { $0 }.joined(separator: " "))
         }
         if store.updatedAt == nil { return ("Preguntando…", "Dame unos segundos.") }
 
@@ -19,6 +18,18 @@ enum Copy {
             return ("No sé qué decirte", "No pude leer tu cuota.")
         }
         return ("Hora de un café", "No queda cuota. \(next.provider.name) vuelve en \(countdown(to: next.date, from: now)).")
+    }
+
+    /// Explains why the other provider isn't first even when it has more quota left.
+    @MainActor private static func canWait(besides suggestion: Suggestion, in store: UsageStore) -> String? {
+        for other in Provider.allCases where other != suggestion.provider {
+            guard let usage = store.usages[other], let tightest = usage.tightestLimit, tightest.remainingPercent > 5,
+                  let resetsAt = usage.limits.filter(\.isGeneral).compactMap(\.resetsAt).max(),
+                  resetsAt > suggestion.resetsAt
+            else { continue }
+            return "\(other.name) puede esperar: su \(percent(tightest.remainingPercent)) dura hasta \(moment(resetsAt))."
+        }
+        return nil
     }
 
     static func mood(_ mood: Mood) -> String {

@@ -11,11 +11,11 @@ Requiere macOS 14 y las CLI de `codex` y `claude` con tu sesión iniciada. Para 
 open mac/build/Cuota.app
 ```
 
-En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero. En el panel, la barra es la cuota que queda y la marca es el tiempo que queda: si la barra pasa la marca, te sobra cuota.
+En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, la barra es la cuota que queda y la marca es el tiempo que queda: si la barra pasa la marca, te sobra cuota.
 
 **Avisos.** Cuota avisa cuando a un servicio le queda 20% y 5%, y cuando se renueva una cuota. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
-**Resets gratis de Claude.** La CLI no los informa, así que Cuota usa la sesión que Claude Code guarda en el llavero para consultar un endpoint interno de Anthropic. Se identifica como Cuota, no guarda la sesión y solo consulta al abrir el panel, máximo cada 12 horas, o al apretar "Actualizar". macOS pide permiso antes; si lo rechazas, la función se apaga. También se apaga desde el menú "…". Los términos de Anthropic restringen que otras apps usen credenciales de Claude.ai, así que conviene revisarlo antes de repartir la app con esto prendido.
+**Resets gratis.** Los de Codex se leen solos. Los de Claude se anotan a mano en su tarjeta, porque Anthropic solo se los informa a sus propias apps; Cuota lleva la cuenta regresiva y los borra cuando vencen.
 
 La firma del script solo sirve en el Mac donde se compiló. Para repartirla hay que firmarla con un certificado Developer ID y notarizarla.
 
@@ -68,7 +68,7 @@ Abre `http://localhost:4141`, o un puerto libre si ese está ocupado.
 
 ## De dónde salen los datos
 
-Todo corre en tu computador y nadie más ve tu uso. El uso sale de cada CLI, sin leer ni guardar tokens. La única excepción son los resets gratis de Claude en Cuota, descritos arriba.
+Todo corre en tu computador y nadie más ve tu uso. El uso sale de cada CLI, sin leer ni guardar tokens.
 
 - **ChatGPT:** `codex app-server`, método `account/rateLimits/read`. Es la cuota de Codex, no la de los mensajes del chat.
 - **Claude:** `claude -p "/usage"`, que no gasta cuota. No informa resets gratis (`freeResets: null`), así que el dashboard enlaza a la página de uso.

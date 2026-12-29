@@ -16,7 +16,7 @@ struct CuotaApp: App {
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { _ in
-            Task { @MainActor in await store.panelOpened() }
+            Task { @MainActor in await store.refreshIfStale() }
         }
 
         _store = State(initialValue: store)

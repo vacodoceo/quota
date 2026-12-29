@@ -41,7 +41,17 @@ private struct ProviderCard: View {
             HStack(spacing: 12) {
                 BuddyView(provider: provider, remainingPercent: remaining).frame(width: 60, height: 60)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(provider.name).font(.title3.weight(.bold))
+                    HStack(spacing: 7) {
+                        Text(provider.name).font(.title3.weight(.bold))
+                        if isSuggested {
+                            Text("Primero")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(provider.tint, in: .capsule)
+                        }
+                    }
                     Text(Copy.mood(Mood(remainingPercent: remaining))).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -58,42 +68,68 @@ private struct ProviderCard: View {
             }
             if let usage {
                 ForEach(usage.limits) { LimitRow(limit: $0, tint: provider.tint, now: now) }
-                if let resets = usage.freeResets { FreeResetsRow(resets: resets, tint: provider.tint, now: now) }
             }
-            if provider == .claude { claudeResets }
+            if provider == .claude {
+                ClaudeResetsRow(store: store, now: now)
+            } else if let resets = store.freeResets(for: provider, now: now) {
+                FreeResetsRow(resets: resets, tint: provider.tint, now: now)
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(provider.tint.opacity(isSuggested ? 0.18 : 0.07), in: .rect(cornerRadius: 20))
-        .overlay {
-            if isSuggested { RoundedRectangle(cornerRadius: 20).strokeBorder(provider.tint, lineWidth: 2) }
-        }
+        .background(provider.tint.opacity(0.12), in: .rect(cornerRadius: 20))
     }
 
     private var isSuggested: Bool { store.suggestion?.provider == provider }
 
-    @ViewBuilder private var claudeResets: some View {
-        switch store.claudeResets {
-        case .known(let resets):
-            FreeResetsRow(resets: resets, tint: provider.tint, now: now)
-        case .unread, .asking:
-            note("Buscando resets gratis. macOS puede pedirte permiso.")
-        case .failed(let reason):
-            note("Resets gratis: \(reason)")
-        case .off:
-            HStack {
-                note("Resets gratis apagados")
-                Spacer()
-                Button("Prender") { store.readsClaudeResets = true }.controlSize(.small)
+}
+
+private struct ClaudeResetsRow: View {
+    let store: UsageStore
+    let now: Date
+
+    @State private var isEditing = false
+    @State private var count = 1
+    @State private var expiration = Date.now
+
+    var body: some View {
+        if isEditing {
+            VStack(alignment: .leading, spacing: 8) {
+                Stepper("Resets gratis: \(count)", value: $count, in: 0...20)
+                DatePicker("Vencen", selection: $expiration, in: now...).datePickerStyle(.stepperField)
+                HStack {
+                    Link("Ver cuántos tengo", destination: Provider.claude.usagePage)
+                    Spacer()
+                    Button("Listo", action: save).keyboardShortcut(.defaultAction)
+                }
             }
+            .font(.caption)
+            .controlSize(.small)
+        } else {
+            HStack {
+                if let resets = store.freeResets(for: .claude, now: now) {
+                    FreeResetsRow(resets: resets, tint: Provider.claude.tint, now: now)
+                    Spacer()
+                    Button("Editar", systemImage: "pencil", action: edit).labelStyle(.iconOnly)
+                } else {
+                    Button("Anotar resets gratis", systemImage: "ticket", action: edit)
+                }
+            }
+            .font(.caption)
+            .buttonStyle(.borderless)
         }
     }
 
-    private func note(_ text: String) -> some View {
-        Text(LocalizedStringKey(text))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+    private func edit() {
+        let resets = store.freeResets(for: .claude, now: now)
+        count = resets?.available ?? 1
+        expiration = resets?.nextExpiresAt ?? now.addingTimeInterval(30 * 86400)
+        isEditing = true
+    }
+
+    private func save() {
+        store.claudeFreeResets = count > 0 ? FreeResets(available: count, nextExpiresAt: expiration) : nil
+        isEditing = false
     }
 }
 
@@ -168,7 +204,7 @@ private struct QuotaBar: View {
 }
 
 private struct FooterView: View {
-    @Bindable var store: UsageStore
+    let store: UsageStore
     @State private var sendsAlerts = Preferences.sendsAlerts
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -181,12 +217,11 @@ private struct FooterView: View {
             if store.isRefreshing {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Actualizar", systemImage: "arrow.clockwise") { Task { await store.refreshAll() } }
+                Button("Actualizar", systemImage: "arrow.clockwise") { Task { await store.refresh() } }
                     .keyboardShortcut("r")
             }
             Menu {
                 Toggle("Avisarme de la cuota", isOn: $sendsAlerts)
-                Toggle("Ver resets gratis de Claude", isOn: $store.readsClaudeResets)
                 Toggle("Abrir al iniciar sesión", isOn: $opensAtLogin)
                 Divider()
                 Button("Salir de Cuota") { NSApp.terminate(nil) }.keyboardShortcut("q")

@@ -91,24 +91,6 @@ func parsesClaudeResets(text: String, expected: String) {
     #expect(Suggestion.best(in: [:], now: now) == nil)
 }
 
-@Test func countsOnlyUsableClaudeResets() throws {
-    let json = """
-    {
-      "eligible": true,
-      "grants": [
-        {"resets_left": 2, "paused": false, "starts_at": null, "ends_at": "2027-03-09T07:59:00Z"},
-        {"resets_left": 1, "paused": false, "starts_at": null, "ends_at": "2027-01-10T00:00:00.000Z"},
-        {"resets_left": 1, "paused": false, "starts_at": null, "ends_at": "2026-12-25T07:59:00Z"},
-        {"resets_left": 1, "paused": false, "starts_at": "2027-01-01T00:00:00Z", "ends_at": null},
-        {"resets_left": 1, "paused": true, "starts_at": null, "ends_at": null}
-      ]
-    }
-    """
-    let grants = try JSONDecoder().decode(ClaudeFreeResets.Grants.self, from: Data(json.utf8))
-    #expect(ClaudeFreeResets.freeResets(from: grants, now: now)
-        == FreeResets(available: 3, nextExpiresAt: date("2027-01-10T00:00:00Z")))
-}
-
 @Test(arguments: [
     // (window hours, remaining before, remaining after, expected alert)
     (168.0, 25.0, 19.0, "low"),

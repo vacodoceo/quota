@@ -15,7 +15,7 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
 
     public var usagePage: URL {
         switch self {
-        case .chatGPT: URL(string: "https://chatgpt.com/codex/settings/usage")!
+        case .chatGPT: URL(string: "https://chatgpt.com/settings/usage")!
         case .claude: URL(string: "https://claude.ai/settings/usage")!
         }
     }
