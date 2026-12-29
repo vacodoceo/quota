@@ -10,7 +10,8 @@ BUILD=(swift build -c release)
 "${BUILD[@]}"
 APP=build/Quota.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp AppIcon.icns "$APP/Contents/Resources/"
 cp "$("${BUILD[@]}" --show-bin-path)/Quota" "$APP/Contents/MacOS/Quota"
 # Debug symbols carry this Mac's folder names.
 strip -S -x "$APP/Contents/MacOS/Quota"
@@ -21,6 +22,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>Quota</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>com.vernercodoceo.quota</string>
   <key>CFBundleName</key><string>Quota</string>
   <key>CFBundlePackageType</key><string>APPL</string>

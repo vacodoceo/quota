@@ -36,20 +36,25 @@ struct ActionBar: View {
 }
 
 private enum MenuItem: Hashable {
-    case buddy(BuddyChoice), pets, alert(QuotaAlert.Kind), openAtLogin, quit
+    case buddy(BuddyChoice), pets, alert(QuotaAlert.Kind), allowAlerts, openAtLogin, quit
 
     static let buddies = BuddyStyle.allCases.map { MenuItem.buddy(BuddyChoice($0)) } + [.buddy(.daily)]
     static let buddyColumns = 3
 
     /// As they are laid out, for the arrow keys.
-    static let rows: [[MenuItem]] = stride(from: 0, to: buddies.count, by: buddyColumns).map {
-        Array(buddies[$0..<min($0 + buddyColumns, buddies.count)])
-    } + [[.pets], QuotaAlert.Kind.allCases.map(MenuItem.alert), [.openAtLogin], [.quit]]
+    static func rows(alertsBlocked: Bool) -> [[MenuItem]] {
+        stride(from: 0, to: buddies.count, by: buddyColumns).map {
+            Array(buddies[$0..<min($0 + buddyColumns, buddies.count)])
+        } + [[.pets], alertsBlocked ? [.allowAlerts] : QuotaAlert.Kind.allCases.map(MenuItem.alert), [.openAtLogin], [.quit]]
+    }
 }
 
 /// The item under the pointer or the arrow keys, whichever moved last.
 private struct MenuCursor {
     private(set) var item: MenuItem
+    var rows = MenuItem.rows(alertsBlocked: false) {
+        didSet { if !rows.joined().contains(item) { point(at: rows[0][0]) } }
+    }
     /// Survives rows with a single item, so going down and back up returns to the same place.
     private var column = 0
 
@@ -60,11 +65,11 @@ private struct MenuCursor {
 
     mutating func point(at item: MenuItem) {
         self.item = item
-        if let row = MenuItem.rows.first(where: { $0.contains(item) }), row.count > 1 { column = row.firstIndex(of: item)! }
+        if let row = rows.first(where: { $0.contains(item) }), row.count > 1 { column = row.firstIndex(of: item)! }
     }
 
     mutating func move(rows: Int = 0, columns: Int = 0) {
-        let all = MenuItem.rows
+        let all = self.rows
         let row = all.firstIndex { $0.contains(item) }!
         if columns != 0 {
             let next = all[row].firstIndex(of: item)! + columns
@@ -83,6 +88,7 @@ struct ActionsMenu: View {
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     @AppStorage(Preferences.showsPetsKey) private var showsPets = false
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var alertsBlocked = false
     @State private var cursor = MenuCursor(MenuItem.buddies[0])
 
     var body: some View {
@@ -102,8 +108,13 @@ struct ActionsMenu: View {
                     .padding(.trailing, 3)
                 Text("Avisar").themeFont(12.5)
                 Spacer(minLength: 0)
-                ForEach(QuotaAlert.Kind.allCases) { kind in
-                    item(.alert(kind)) { AlertToggle(kind: kind, isHighlighted: $0) }
+                if alertsBlocked {
+                    item(.allowAlerts) { Chip(title: "Permitir en macOS…", isOn: true, isHighlighted: $0) }
+                        .help("macOS está bloqueando los avisos de Quota")
+                } else {
+                    ForEach(QuotaAlert.Kind.allCases) { kind in
+                        item(.alert(kind)) { AlertToggle(kind: kind, isHighlighted: $0) }
+                    }
                 }
             }
             .padding(.horizontal, 8)
@@ -122,6 +133,13 @@ struct ActionsMenu: View {
         }
         .background { MenuKeyReader(onKey: press) }
         .onAppear { cursor.point(at: .buddy(buddy)) }
+        .task { await checkAlerts() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in Task { await checkAlerts() } }
+    }
+
+    private func checkAlerts() async {
+        alertsBlocked = await Notifier.isBlocked()
+        cursor.rows = MenuItem.rows(alertsBlocked: alertsBlocked)
     }
 
     private func item(_ item: MenuItem, @ViewBuilder label: (Bool) -> some View) -> some View {
@@ -146,6 +164,7 @@ struct ActionsMenu: View {
         case .buddy(let choice): buddy = choice
         case .pets: showsPets.toggle()
         case .alert(let kind): Preferences.toggle(kind)
+        case .allowAlerts: Notifier.openSystemSettings()
         case .openAtLogin:
             try? opensAtLogin ? SMAppService.mainApp.unregister() : SMAppService.mainApp.register()
             opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -160,7 +179,6 @@ private struct AlertToggle: View {
     let isHighlighted: Bool
 
     @AppStorage private var isOn: Bool
-    @Environment(\.theme) private var theme
 
     init(kind: QuotaAlert.Kind, isHighlighted: Bool) {
         self.kind = kind
@@ -174,6 +192,21 @@ private struct AlertToggle: View {
         case .exhausted: ("0%", "Avisar cuando se acabe")
         case .renewed: ("Al renovar", "Avisar cuando se renueve")
         }
+        Chip(title: title, isOn: isOn, isHighlighted: isHighlighted)
+            .help(help)
+            .accessibilityLabel(help)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+private struct Chip: View {
+    let title: String
+    let isOn: Bool
+    let isHighlighted: Bool
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
         Text(title)
             .themeFont(11, .medium)
             .fixedSize()
@@ -184,9 +217,6 @@ private struct AlertToggle: View {
             .overlay {
                 if isHighlighted { theme.shape(7).stroke(theme.ink.opacity(0.6), lineWidth: 1.5).padding(-2.5) }
             }
-            .help(help)
-            .accessibilityLabel(help)
-            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

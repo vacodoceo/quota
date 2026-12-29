@@ -1,3 +1,4 @@
+import AppKit
 import OSLog
 import UsageKit
 import UserNotifications
@@ -17,6 +18,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 logger.error("Notifications unavailable: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// macOS only asks once. After a "no", alerts are lost until the user allows them in System Settings.
+    static func isBlocked() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
+    static func openSystemSettings() {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)").map { _ = NSWorkspace.shared.open($0) }
     }
 
     func send(_ alerts: [QuotaAlert], usages: [Provider: Usage]) {
