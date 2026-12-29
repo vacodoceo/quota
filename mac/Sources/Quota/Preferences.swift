@@ -4,6 +4,7 @@ import UsageKit
 enum Preferences {
     static let buddyKey = "buddy"
     static let showsPetsKey = "showsPets"
+    static let hidesAlertsNoticeKey = "hidesAlertsNotice"
 
     private static var defaults: UserDefaults { .standard }
 

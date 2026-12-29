@@ -42,17 +42,17 @@ private enum MenuItem: Hashable {
     static let buddyColumns = 3
 
     /// As they are laid out, for the arrow keys.
-    static func rows(alertsBlocked: Bool) -> [[MenuItem]] {
+    static func rows(canAlert: Bool) -> [[MenuItem]] {
         stride(from: 0, to: buddies.count, by: buddyColumns).map {
             Array(buddies[$0..<min($0 + buddyColumns, buddies.count)])
-        } + [[.pets], alertsBlocked ? [.allowAlerts] : QuotaAlert.Kind.allCases.map(MenuItem.alert), [.openAtLogin], [.quit]]
+        } + [[.pets], canAlert ? QuotaAlert.Kind.allCases.map(MenuItem.alert) : [.allowAlerts], [.openAtLogin], [.quit]]
     }
 }
 
 /// The item under the pointer or the arrow keys, whichever moved last.
 private struct MenuCursor {
     private(set) var item: MenuItem
-    var rows = MenuItem.rows(alertsBlocked: false) {
+    var rows = MenuItem.rows(canAlert: true) {
         didSet { if !rows.joined().contains(item) { point(at: rows[0][0]) } }
     }
     /// Survives rows with a single item, so going down and back up returns to the same place.
@@ -82,13 +82,13 @@ private struct MenuCursor {
 }
 
 struct ActionsMenu: View {
+    let notifier: Notifier
     @Binding var isPresented: Bool
     @Environment(\.theme) private var theme
 
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     @AppStorage(Preferences.showsPetsKey) private var showsPets = false
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var alertsBlocked = false
     @State private var cursor = MenuCursor(MenuItem.buddies[0])
 
     var body: some View {
@@ -108,9 +108,9 @@ struct ActionsMenu: View {
                     .padding(.trailing, 3)
                 Text("Avisar").themeFont(12.5)
                 Spacer(minLength: 0)
-                if alertsBlocked {
-                    item(.allowAlerts) { Chip(title: "Permitir en macOS…", isOn: true, isHighlighted: $0) }
-                        .help("macOS está bloqueando los avisos de Quota")
+                if notifier.needsPermission {
+                    item(.allowAlerts) { Chip(title: "Activar…", isOn: true, isHighlighted: $0) }
+                        .help("macOS todavía no deja que Quota te avise")
                 } else {
                     ForEach(QuotaAlert.Kind.allCases) { kind in
                         item(.alert(kind)) { AlertToggle(kind: kind, isHighlighted: $0) }
@@ -133,13 +133,7 @@ struct ActionsMenu: View {
         }
         .background { MenuKeyReader(onKey: press) }
         .onAppear { cursor.point(at: .buddy(buddy)) }
-        .task { await checkAlerts() }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in Task { await checkAlerts() } }
-    }
-
-    private func checkAlerts() async {
-        alertsBlocked = await Notifier.isBlocked()
-        cursor.rows = MenuItem.rows(alertsBlocked: alertsBlocked)
+        .onChange(of: notifier.needsPermission, initial: true) { cursor.rows = MenuItem.rows(canAlert: !notifier.needsPermission) }
     }
 
     private func item(_ item: MenuItem, @ViewBuilder label: (Bool) -> some View) -> some View {
@@ -164,7 +158,7 @@ struct ActionsMenu: View {
         case .buddy(let choice): buddy = choice
         case .pets: showsPets.toggle()
         case .alert(let kind): Preferences.toggle(kind)
-        case .allowAlerts: Notifier.openSystemSettings()
+        case .allowAlerts: notifier.askPermission()
         case .openAtLogin:
             try? opensAtLogin ? SMAppService.mainApp.unregister() : SMAppService.mainApp.register()
             opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -199,7 +193,7 @@ private struct AlertToggle: View {
     }
 }
 
-private struct Chip: View {
+struct Chip: View {
     let title: String
     let isOn: Bool
     let isHighlighted: Bool

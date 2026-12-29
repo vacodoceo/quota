@@ -32,7 +32,7 @@ En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que
 
 **Lectura.** Quota consulta cada 10 minutos. Si Claude responde que le preguntan muy seguido, espera 20 minutos y mientras tanto muestra el último dato, con su hora.
 
-**Avisos.** Quota avisa cuando a un servicio le queda 20%, cuando llega a 0% y cuando se renueva. Cada aviso se apaga por separado en **Más**. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
+**Avisos.** La primera vez, el panel te ofrece activarlos: aprieta **Activar** y Quota te lleva al permiso de macOS. Quota avisa cuando a un servicio le queda 20%, cuando llega a 0% y cuando se renueva. Cada aviso se apaga por separado en **Más**. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
 **Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.
 

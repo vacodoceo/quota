@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum RowSymbol {
-    case hours, days, model, resets, install
+    case hours, days, model, resets, install, alerts
 
     var systemName: String {
         switch self {
@@ -10,6 +10,7 @@ enum RowSymbol {
         case .model: "sparkle"
         case .resets: "ticket.fill"
         case .install: "arrow.down.to.line"
+        case .alerts: "bell.fill"
         }
     }
 
@@ -21,6 +22,7 @@ enum RowSymbol {
         case .model: ["....#....", "....#....", "...###...", "..#####..", "#########", "..#####..", "...###...", "....#....", "....#...."]
         case .resets: [".........", "#########", "#....#..#", ".#.....#.", ".#...#.#.", ".#.....#.", "#....#..#", "#########", "........."]
         case .install: ["...###...", "...###...", "...###...", "#########", ".#######.", "..#####..", "...###...", "....#....", "#########"]
+        case .alerts: ["....#....", "...###...", "..#####..", "..#####..", "..#####..", "..#####..", ".#######.", "#########", "...###..."]
         }
     }
 
@@ -40,6 +42,9 @@ enum RowSymbol {
              [at(15.6, 10), at(15.6, 11.6)], [at(15.6, 14.6), at(15.6, 16.4)]]
         case .install:
             [[at(13, 4), at(13.2, 16)], [at(8, 11.4), at(13, 16.8), at(18.2, 11)], [at(5, 21), at(21.4, 20.6)]]
+        case .alerts:
+            [[at(4.4, 19), at(7, 16), at(7.6, 10.6), at(10, 7), at(13, 6), at(16.2, 7), at(18.4, 10.8), at(19, 16), at(21.8, 18.8), at(4, 19.4)],
+             [at(13, 3.4), at(13.1, 5.6)], [at(10.8, 22), at(13, 23), at(15.4, 21.8)]]
         }
     }
 }

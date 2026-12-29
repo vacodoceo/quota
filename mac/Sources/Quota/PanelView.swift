@@ -3,6 +3,7 @@ import UsageKit
 
 struct PanelView: View {
     let store: UsageStore
+    let notifier: Notifier
 
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
@@ -28,6 +29,7 @@ struct PanelView: View {
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 8)
+            AlertsNotice(notifier: notifier)
             ActionBar(store: store, showsActions: $showsActions)
         }
         .background { PanelBackground() }
@@ -38,7 +40,7 @@ struct PanelView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if showsActions {
-                ActionsMenu(isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 6)
+                ActionsMenu(notifier: notifier, isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 6)
             }
         }
     }
@@ -172,7 +174,7 @@ private struct ProviderSection: View {
     }
 }
 
-private struct Row<Accessory: View>: View {
+struct Row<Accessory: View>: View {
     let symbol: RowSymbol
     var tint: Color?
     let title: String
@@ -184,7 +186,7 @@ private struct Row<Accessory: View>: View {
             RowIcon(symbol: symbol, tint: tint)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).themeFont(13, .medium)
-                if let detail { Text(detail).themeFont(11).foregroundStyle(.secondary) }
+                if let detail { Text(detail).themeFont(11).foregroundStyle(.secondary).minimumScaleFactor(0.8) }
             }
             .lineLimit(1)
             Spacer(minLength: 4)

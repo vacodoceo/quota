@@ -20,12 +20,15 @@ struct QuotaApp: App {
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { _ in
-            Task { @MainActor in await store.refreshIfStale() }
+            Task { @MainActor in
+                await notifier.checkPermission()
+                await store.refreshIfStale()
+            }
         }
 
         _store = State(initialValue: store)
         self.notifier = notifier
-        pets = Pets(store: store)
+        pets = Pets(store: store, notifier: notifier)
     }
 
     /// Only once, so turning it off in the menu sticks.
@@ -36,7 +39,7 @@ struct QuotaApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PanelView(store: store)
+            PanelView(store: store, notifier: notifier)
         } label: {
             Image(nsImage: MenuBarIcon.image(
                 style: buddy.style(on: store.updatedAt ?? .now), usages: store.usages, suggested: store.suggestion?.provider

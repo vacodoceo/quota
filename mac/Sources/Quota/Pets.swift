@@ -15,13 +15,15 @@ final class Pets {
     private static let snapDistance: CGFloat = 70
 
     private let store: UsageStore
+    private let notifier: Notifier
     private let state = PetsState()
     private var window: NSPanel?
     private var bubble: NSPanel?
     private var popover: NSPopover?
 
-    init(store: UsageStore) {
+    init(store: UsageStore, notifier: Notifier) {
         self.store = store
+        self.notifier = notifier
         let center = NotificationCenter.default
         for name in [UserDefaults.didChangeNotification, NSApplication.didChangeScreenParametersNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -114,7 +116,7 @@ final class Pets {
         if let popover, popover.isShown { return popover.close() }
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: PanelView(store: store))
+        popover.contentViewController = NSHostingController(rootView: PanelView(store: store, notifier: notifier))
         NSApp.activate()
         popover.show(relativeTo: view.bounds, of: view, preferredEdge: Preferences.petsPlace.y > 0.5 ? .minY : .maxY)
         self.popover = popover
