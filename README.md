@@ -1,13 +1,28 @@
 # ai-usage
 
-Dashboard local con el uso de tus suscripciones de ChatGPT (Codex) y Claude: cuánto llevas, cuándo se renueva cada cuota, qué resets gratis de Codex tienes y cuál conviene usar primero.
+El uso de tus suscripciones de ChatGPT (Codex) y Claude: cuánto te queda, cuándo se renueva cada cuota, qué resets gratis de Codex tienes y cuál conviene usar primero. Viene en dos formas: **Cuota**, una app para la barra de menú del Mac, y un dashboard web local.
 
-## Requisitos
+## Cuota, la app de Mac
+
+Requiere macOS 14 y las CLI de `codex` y `claude` con tu sesión iniciada. Para compilarla hace falta Xcode.
+
+```bash
+./mac/build-app.sh
+open mac/build/Cuota.app
+```
+
+En la barra aparecen dos anillos, ChatGPT y Claude, con la cuota que queda. El punto marca cuál usar primero. En el panel, la barra es la cuota que queda y la marca es el tiempo que queda: si la barra pasa la marca, te sobra cuota.
+
+La firma del script solo sirve en el Mac donde se compiló. Para repartirla hay que firmarla con un certificado Developer ID y notarizarla.
+
+Está inspirada en [CodexBar](https://github.com/steipete/CodexBar), de Peter Steinberger, pero no usa su código. Los tests corren con `swift test` dentro de `mac`.
+
+## Dashboard: requisitos
 
 - macOS o Linux, con Node 20 o superior.
 - Las CLI con tu sesión iniciada: `codex login` y `claude`. Si te falta una, la otra se muestra igual.
 
-## Uso
+## Dashboard: uso
 
 Desde la carpeta del repo:
 
@@ -56,7 +71,7 @@ Todo corre en tu computador y nadie más ve tu uso. La app no lee ni guarda toke
 
 Ambas salidas pueden cambiar cuando se actualizan las CLI. Si una deja de leerse, el dashboard muestra el error en su tarjeta.
 
-## Tests
+## Dashboard: tests
 
 ```bash
 npm test

@@ -1,0 +1,111 @@
+import Foundation
+
+public enum Provider: String, CaseIterable, Identifiable, Sendable {
+    case chatGPT
+    case claude
+
+    public var id: Self { self }
+
+    public var name: String {
+        switch self {
+        case .chatGPT: "ChatGPT"
+        case .claude: "Claude"
+        }
+    }
+
+    public var usagePage: URL {
+        switch self {
+        case .chatGPT: URL(string: "https://chatgpt.com/codex/settings/usage")!
+        case .claude: URL(string: "https://claude.ai/settings/usage")!
+        }
+    }
+
+    public func readUsage() async throws -> Usage {
+        switch self {
+        case .chatGPT: try await CodexUsage.read()
+        case .claude: try await ClaudeUsage.read()
+        }
+    }
+}
+
+public struct UsageLimit: Equatable, Identifiable, Sendable {
+    public let label: String
+    /// Applies to the whole subscription, not to a single model.
+    public let isGeneral: Bool
+    public let usedPercent: Double
+    public let window: TimeInterval?
+    public let resetsAt: Date?
+
+    public init(label: String, isGeneral: Bool, usedPercent: Double, window: TimeInterval?, resetsAt: Date?) {
+        self.label = label
+        self.isGeneral = isGeneral
+        self.usedPercent = usedPercent
+        self.window = window
+        self.resetsAt = resetsAt
+    }
+
+    public var id: String { label }
+
+    public var remainingPercent: Double { min(100, max(0, 100 - usedPercent)) }
+
+    public func remainingTimeFraction(at now: Date) -> Double? {
+        guard let window, let resetsAt else { return nil }
+        let fraction = resetsAt.timeIntervalSince(now) / window
+        return (0...1).contains(fraction) ? fraction : nil
+    }
+}
+
+public struct FreeResets: Equatable, Sendable {
+    public let available: Int
+    public let nextExpiresAt: Date?
+
+    public init(available: Int, nextExpiresAt: Date?) {
+        self.available = available
+        self.nextExpiresAt = nextExpiresAt
+    }
+}
+
+public struct Usage: Equatable, Sendable {
+    public let limits: [UsageLimit]
+    /// `nil` when the provider doesn't report them.
+    public let freeResets: FreeResets?
+
+    public init(limits: [UsageLimit], freeResets: FreeResets?) {
+        self.limits = limits
+        self.freeResets = freeResets
+    }
+
+    public var tightestLimit: UsageLimit? {
+        limits.filter(\.isGeneral).min { $0.remainingPercent < $1.remainingPercent }
+    }
+}
+
+public struct UsageError: LocalizedError, Sendable {
+    let message: String
+
+    public var errorDescription: String? { message }
+}
+
+public struct Suggestion: Equatable, Sendable {
+    public let provider: Provider
+    public let remainingPercent: Double
+    public let resetsAt: Date
+
+    /// Unused quota is lost at the reset, so the provider with the most quota left per hour goes first.
+    public static func best(in usages: [Provider: Usage], now: Date) -> Suggestion? {
+        let candidates = Provider.allCases.compactMap { provider -> (suggestion: Suggestion, rate: Double)? in
+            guard let usage = usages[provider],
+                  let tightest = usage.tightestLimit, tightest.remainingPercent > 5,
+                  let longest = usage.limits.filter(\.isGeneral).max(by: { ($0.window ?? 0) < ($1.window ?? 0) }),
+                  let resetsAt = longest.resetsAt
+            else { return nil }
+
+            let hoursLeft = max(resetsAt.timeIntervalSince(now) / 3600, 1)
+            return (
+                Suggestion(provider: provider, remainingPercent: longest.remainingPercent, resetsAt: resetsAt),
+                longest.remainingPercent / hoursLeft
+            )
+        }
+        return candidates.max { $0.rate < $1.rate }?.suggestion
+    }
+}

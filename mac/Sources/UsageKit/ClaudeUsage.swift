@@ -1,0 +1,68 @@
+import Foundation
+
+enum ClaudeUsage {
+    private struct Output: Decodable {
+        let result: String?
+    }
+
+    static func read() async throws -> Usage {
+        let lines = try await CommandLineTool.run(
+            "claude",
+            ["-p", "/usage", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config"]
+        )
+        let output = try? JSONDecoder().decode(Output.self, from: Data(lines.joined(separator: "\n").utf8))
+        return try parse(output?.result ?? "", now: .now)
+    }
+
+    static func parse(_ text: String, now: Date) throws -> Usage {
+        let pattern = /Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?: · resets (.+))?/
+
+        let limits = text.split(separator: "\n").compactMap { line -> UsageLimit? in
+            guard let match = line.trimmingCharacters(in: .whitespaces).wholeMatch(of: pattern),
+                  let usedPercent = Double(match.3)
+            else { return nil }
+
+            let isSession = match.1 == "session"
+            let label = isSession ? "Sesión" : "Semana"
+            let model = match.2.flatMap { $0 == "all models" ? nil : $0 }
+            return UsageLimit(
+                label: model.map { "\(label) · \($0)" } ?? label,
+                isGeneral: model == nil,
+                usedPercent: usedPercent,
+                window: isSession ? 5 * 3600 : 7 * 86400,
+                resetsAt: match.4.flatMap { parseReset(String($0), now: now) }
+            )
+        }
+        guard !limits.isEmpty else {
+            throw UsageError(message: "Claude no entregó límites. Abre `claude` y revisa `/usage`.")
+        }
+        return Usage(limits: limits, freeResets: nil)
+    }
+
+    /// The CLI prints resets without a year ("Dec 29 at 3pm") or, sometimes, without a date ("3pm").
+    static func parseReset(_ text: String, now: Date) -> Date? {
+        let pattern = /(?:([A-Z][a-z]{2}) (\d{1,2})(?:,? at|,) )?(\d{1,2})(?::(\d{2}))?(am|pm) \((.+)\)/
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+        guard let match = text.wholeMatch(of: pattern),
+              let hour = Int(match.3),
+              let timeZone = TimeZone(identifier: String(match.6))
+        else { return nil }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var components = calendar.dateComponents([.year, .month, .day], from: now)
+        components.hour = hour % 12 + (match.5 == "pm" ? 12 : 0)
+        components.minute = match.4.flatMap { Int($0) } ?? 0
+
+        if let monthName = match.1, let day = match.2.flatMap({ Int($0) }) {
+            guard let month = months.firstIndex(of: String(monthName)) else { return nil }
+            components.month = month + 1
+            components.day = day
+            guard let date = calendar.date(from: components) else { return nil }
+            return date >= now.addingTimeInterval(-86400) ? date : calendar.date(byAdding: .year, value: 1, to: date)
+        }
+        guard let date = calendar.date(from: components) else { return nil }
+        return date >= now ? date : calendar.date(byAdding: .day, value: 1, to: date)
+    }
+}
