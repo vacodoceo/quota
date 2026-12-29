@@ -5,7 +5,7 @@ import UserNotifications
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private let logger = Logger(subsystem: "com.vernercodoceo.cuota", category: "notifications")
+    private let logger = Logger(subsystem: "com.vernercodoceo.quota", category: "notifications")
 
     func start() {
         center.delegate = self

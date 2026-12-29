@@ -1,7 +1,7 @@
 import Foundation
 import UsageKit
 
-/// Everything Cuota says.
+/// Everything Quota says.
 enum Copy {
     static func summary(usage: Usage?, error: String?, isSuggested: Bool, now: Date) -> String {
         guard let limit = usage?.keyLimit else { return error == nil ? "Preguntando…" : "No pude leerlo" }

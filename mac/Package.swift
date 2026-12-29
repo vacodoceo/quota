@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "Cuota",
+    name: "Quota",
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "UsageKit"),
-        .executableTarget(name: "Cuota", dependencies: ["UsageKit"]),
+        .executableTarget(name: "Quota", dependencies: ["UsageKit"]),
         .testTarget(name: "UsageKitTests", dependencies: ["UsageKit"]),
     ]
 )

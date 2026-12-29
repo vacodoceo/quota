@@ -1,7 +1,8 @@
+import ServiceManagement
 import SwiftUI
 
 @main
-struct CuotaApp: App {
+struct QuotaApp: App {
     @State private var store: UsageStore
     private let notifier: Notifier
 
@@ -11,6 +12,7 @@ struct CuotaApp: App {
         store.onAlerts = { [unowned store] in notifier.send($0, usages: store.usages) }
         notifier.start()
         store.startPolling()
+        Self.openAtLoginByDefault()
 
         // The panel is the app's only window, and its view doesn't reliably reappear each time it opens.
         NotificationCenter.default.addObserver(
@@ -21,6 +23,12 @@ struct CuotaApp: App {
 
         _store = State(initialValue: store)
         self.notifier = notifier
+    }
+
+    /// Only once, so turning it off in the menu sticks.
+    private static func openAtLoginByDefault() {
+        guard !Preferences.didSetOpenAtLogin else { return }
+        Preferences.didSetOpenAtLogin = (try? SMAppService.mainApp.register()) != nil
     }
 
     var body: some Scene {

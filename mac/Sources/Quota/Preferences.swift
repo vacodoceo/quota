@@ -9,6 +9,11 @@ enum Preferences {
         set { defaults.set(newValue, forKey: "sendsAlerts") }
     }
 
+    static var didSetOpenAtLogin: Bool {
+        get { defaults.bool(forKey: "didSetOpenAtLogin") }
+        set { defaults.set(newValue, forKey: "didSetOpenAtLogin") }
+    }
+
     /// Survives restarts so a quota renewed while the app was closed still gets its alert.
     static var lastSeen: [String: Usage] {
         get { decode("lastSeen") ?? [:] }

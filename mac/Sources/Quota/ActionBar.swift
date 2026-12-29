@@ -49,7 +49,7 @@ struct ActionsMenu: View {
                 try? opensAtLogin ? SMAppService.mainApp.unregister() : SMAppService.mainApp.register()
                 opensAtLogin = SMAppService.mainApp.status == .enabled
             }
-            ActionRow(title: "Salir de Cuota", symbol: "xmark.circle", key: "Q") { NSApp.terminate(nil) }
+            ActionRow(title: "Salir de Quota", symbol: "xmark.circle", key: "Q") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         }
         .padding(5)

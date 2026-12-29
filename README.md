@@ -1,19 +1,20 @@
 # ai-usage
 
-El uso de tus suscripciones de ChatGPT (Codex) y Claude: cuánto te queda, cuándo se renueva cada cuota, qué resets gratis de Codex tienes y cuál conviene usar primero. Viene en dos formas: **Cuota**, una app para la barra de menú del Mac, y un dashboard web local.
+El uso de tus suscripciones de ChatGPT (Codex) y Claude: cuánto te queda, cuándo se renueva cada cuota, qué resets gratis de Codex tienes y cuál conviene usar primero. Viene en dos formas: **Quota**, una app para la barra de menú del Mac, y un dashboard web local.
 
-## Cuota, la app de Mac
+## Quota, la app de Mac
 
 Requiere macOS 14 y las CLI de `codex` y `claude` con tu sesión iniciada. Para compilarla hace falta Xcode.
 
 ```bash
-./mac/build-app.sh
-open mac/build/Cuota.app
+./mac/build-app.sh --install
 ```
+
+Queda en Aplicaciones y se abre sola al iniciar el Mac; eso se cambia en el menú **Más** (⌘K).
 
 En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
 
-**Avisos.** Cuota avisa cuando a un servicio le queda 20% y 5%, y cuando se renueva una cuota. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
+**Avisos.** Quota avisa cuando a un servicio le queda 20% y 5%, y cuando se renueva una cuota. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
 **Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.
 
@@ -38,7 +39,6 @@ Abre `http://localhost:4141`, o un puerto libre si ese está ocupado.
 
 ## Integrarlo en otra cosa
 
-- Cuota deja su última lectura en `~/Library/Application Support/Cuota/usage.json` cada vez que consulta, al menos cada 5 minutos. Agrega `key: true` en la cuota que mejor resume cada suscripción.
 - `node bin/ai-usage.js --json` imprime todo en JSON, útil para una statusline, Raycast o un script.
 - `GET http://localhost:4141/api/usage` entrega lo mismo mientras el dashboard está corriendo. Guarda el resultado 5 minutos; con `?refresh` lo vuelve a leer.
 
