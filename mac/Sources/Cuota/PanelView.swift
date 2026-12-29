@@ -122,84 +122,24 @@ private struct ProviderSection: View {
                     }
                 }
             }
-            switch provider {
-            case .claude: ClaudeResetsRow(store: store, now: now)
-            case .chatGPT:
-                if let resets = store.freeResets(for: provider, now: now) {
-                    let expiration = resets.nextExpiresAt.map(Copy.day)
-                    Row(symbol: "ticket.fill", title: "Resets gratis", detail: resets.available == 0 ? nil : expiration.map {
-                        resets.available == 1 ? "Vence \($0)" : "El próximo vence \($0)"
-                    }) { ResetCount(count: resets.available) }
+            if let resets = store.usages[provider]?.freeResets {
+                Row(symbol: "ticket.fill", title: "Resets gratis", detail: expiration(of: resets)) {
+                    Text(resets.available == 0 ? "Ninguno" : "\(resets.available)")
+                        .font(.system(size: 13, weight: resets.available == 0 ? .regular : .semibold))
+                        .foregroundStyle(resets.available == 0 ? .secondary : .primary)
                 }
             }
         }
+    }
+
+    private func expiration(of resets: FreeResets) -> String? {
+        guard resets.available > 0, let date = resets.nextExpiresAt else { return nil }
+        return "\(resets.available == 1 ? "Vence" : "El próximo vence") \(Copy.day(date))"
     }
 
     private func symbol(for limit: UsageLimit) -> String {
         if !limit.isGeneral { return "sparkles" }
         return (limit.window ?? 0) < 86400 ? "clock" : "calendar"
-    }
-}
-
-private struct ClaudeResetsRow: View {
-    let store: UsageStore
-    let now: Date
-
-    @State private var isEditing = false
-    @State private var count = 1
-    @State private var expiration = Date.now
-
-    var body: some View {
-        let resets = store.freeResets(for: .claude, now: now)
-        let detail = resets?.nextExpiresAt.map { "\(resets?.available == 1 ? "Vence" : "Vencen") \(Copy.day($0))" }
-
-        Button(action: edit) {
-            Row(symbol: "ticket.fill", title: "Resets gratis", detail: detail ?? "Claude no los informa: anótalos aquí") {
-                if let resets { ResetCount(count: resets.available) }
-                Image(systemName: "pencil").font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help("Editar los resets gratis de Claude")
-
-        if isEditing {
-            VStack(alignment: .leading, spacing: 8) {
-                Stepper("Tengo \(count)", value: $count, in: 0...20)
-                DatePicker("Vencen", selection: $expiration, in: now...).datePickerStyle(.stepperField)
-                HStack {
-                    Link("Ver cuántos tengo", destination: Provider.claude.usagePage)
-                    Spacer()
-                    Button("Listo", action: save).keyboardShortcut(.defaultAction)
-                }
-            }
-            .font(.system(size: 12))
-            .controlSize(.small)
-            .padding(10)
-            .background(.primary.opacity(0.06), in: .rect(cornerRadius: 8))
-        }
-    }
-
-    private func edit() {
-        let resets = store.freeResets(for: .claude, now: now)
-        count = resets?.available ?? 1
-        expiration = resets?.nextExpiresAt ?? now.addingTimeInterval(30 * 86400)
-        isEditing.toggle()
-    }
-
-    private func save() {
-        store.claudeFreeResets = count > 0 ? FreeResets(available: count, nextExpiresAt: expiration) : nil
-        isEditing = false
-    }
-}
-
-private struct ResetCount: View {
-    let count: Int
-
-    var body: some View {
-        Text(count == 0 ? "Ninguno" : "\(count)")
-            .font(.system(size: 13, weight: count == 0 ? .regular : .semibold))
-            .foregroundStyle(count == 0 ? .secondary : .primary)
     }
 }
 

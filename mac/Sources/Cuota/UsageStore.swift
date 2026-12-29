@@ -12,36 +12,20 @@ final class UsageStore {
     private(set) var updatedAt: Date?
     private(set) var isRefreshing = false
 
-    /// Written down by the user: Anthropic only reports them to its own apps.
-    var claudeFreeResets: FreeResets? {
-        didSet { Preferences.claudeFreeResets = claudeFreeResets }
-    }
-
     @ObservationIgnored var onAlerts: ([QuotaAlert]) -> Void = { _ in }
     @ObservationIgnored private var lastSeen = Preferences.lastSeen
 
     init(
         usages: [Provider: Usage] = [:],
         errors: [Provider: String] = [:],
-        claudeFreeResets: FreeResets? = Preferences.claudeFreeResets,
         updatedAt: Date? = nil
     ) {
         self.usages = usages
         self.errors = errors
         self.updatedAt = updatedAt
-        self.claudeFreeResets = claudeFreeResets
     }
 
     var suggestion: Suggestion? { Suggestion.best(in: usages, now: .now) }
-
-    func freeResets(for provider: Provider, now: Date) -> FreeResets? {
-        switch provider {
-        case .chatGPT: return usages[provider]?.freeResets
-        case .claude:
-            guard let resets = claudeFreeResets, let expiration = resets.nextExpiresAt, expiration > now else { return nil }
-            return resets
-        }
-    }
 
     func startPolling() {
         Task {

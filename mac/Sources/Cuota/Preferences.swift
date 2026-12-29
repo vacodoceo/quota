@@ -9,11 +9,6 @@ enum Preferences {
         set { defaults.set(newValue, forKey: "sendsAlerts") }
     }
 
-    static var claudeFreeResets: FreeResets? {
-        get { decode("claudeFreeResets") }
-        set { encode(newValue, "claudeFreeResets") }
-    }
-
     /// Survives restarts so a quota renewed while the app was closed still gets its alert.
     static var lastSeen: [String: Usage] {
         get { decode("lastSeen") ?? [:] }

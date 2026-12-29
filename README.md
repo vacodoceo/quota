@@ -15,7 +15,7 @@ En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que
 
 **Avisos.** Cuota avisa cuando a un servicio le queda 20% y 5%, y cuando se renueva una cuota. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
-**Resets gratis.** Los de Codex se leen solos. Los de Claude se anotan a mano en su tarjeta, porque Anthropic solo se los informa a sus propias apps; Cuota lleva la cuenta regresiva y los borra cuando vencen.
+**Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.
 
 La firma del script solo sirve en el Mac donde se compiló. Para repartirla hay que firmarla con un certificado Developer ID y notarizarla.
 
