@@ -71,8 +71,10 @@ final class UsageStore {
                 }
             }
         }
-        updatedAt = .now
+        let now = Date.now
+        updatedAt = now
         Preferences.lastSeen = lastSeen
+        try? UsageSnapshot(usages: usages, errors: errors, fetchedAt: now).write()
         if !alerts.isEmpty { onAlerts(alerts) }
     }
 

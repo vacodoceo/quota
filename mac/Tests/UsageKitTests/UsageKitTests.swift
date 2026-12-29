@@ -127,3 +127,23 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
     #expect(usage(session: 50).keyLimit?.label == "Semana")
     #expect(usage(session: 10).keyLimit?.label == "5 horas")
 }
+
+@Test func snapshotSharesUsageAndErrors() throws {
+    let reset = date("2026-12-30T08:00:00Z")
+    let usage = Usage(limits: [
+        UsageLimit(label: "Límite de 5 horas", isGeneral: true, usedPercent: 28, window: 5 * 3600, resetsAt: date("2026-12-29T18:00:00Z")),
+        UsageLimit(label: "Límite semanal", isGeneral: true, usedPercent: 30, window: 168 * 3600, resetsAt: reset),
+    ], freeResets: nil)
+    let data = try UsageSnapshot(usages: [.claude: usage], errors: [.chatGPT: "Sin sesión"], fetchedAt: now).json()
+    let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let providers = try #require(json["providers"] as? [[String: Any]])
+    let limits = try #require(providers[0]["limits"] as? [[String: Any]])
+
+    #expect(json["fetchedAt"] as? String == "2026-12-29T14:00:00Z")
+    #expect((json["suggestion"] as? [String: Any])?["id"] as? String == "claude")
+    #expect(providers.map { $0["id"] as? String } == ["claude", "chatgpt"])
+    #expect(limits.map { $0["key"] as? Bool } == [false, true])
+    #expect(limits[1]["windowMinutes"] as? Double == 10080)
+    #expect(limits[1]["resetsAt"] as? String == "2026-12-30T08:00:00Z")
+    #expect(providers[1]["error"] as? String == "Sin sesión")
+}

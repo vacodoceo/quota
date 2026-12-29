@@ -38,6 +38,7 @@ Abre `http://localhost:4141`, o un puerto libre si ese está ocupado.
 
 ## Integrarlo en otra cosa
 
+- Cuota deja su última lectura en `~/Library/Application Support/Cuota/usage.json` cada vez que consulta, al menos cada 5 minutos. Agrega `key: true` en la cuota que mejor resume cada suscripción.
 - `node bin/ai-usage.js --json` imprime todo en JSON, útil para una statusline, Raycast o un script.
 - `GET http://localhost:4141/api/usage` entrega lo mismo mientras el dashboard está corriendo. Guarda el resultado 5 minutos; con `?refresh` lo vuelve a leer.
 
