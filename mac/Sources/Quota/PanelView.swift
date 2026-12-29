@@ -43,13 +43,17 @@ private struct ProviderTile: View {
     let store: UsageStore
     let now: Date
 
+    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
+
     var body: some View {
         let usage = store.usages[provider]
         let suggestion = store.suggestion.flatMap { $0.provider == provider ? $0 : nil }
 
         Link(destination: provider.usagePage) {
             VStack(alignment: .leading, spacing: 8) {
-                BuddyView(provider: provider, remainingPercent: usage?.keyLimit?.remainingPercent)
+                BuddyView(
+                    style: buddy.style(on: now), provider: provider, remainingPercent: usage?.keyLimit?.remainingPercent
+                )
                     .frame(width: 80, height: 80)
                     .frame(maxWidth: .infinity)
                     .frame(height: 108)

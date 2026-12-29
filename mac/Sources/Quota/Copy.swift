@@ -45,6 +45,16 @@ enum Copy {
         }
     }
 
+    static func name(of style: BuddyStyle) -> String {
+        switch style {
+        case .minimal: "Mínimo"
+        case .doodle: "Garabato"
+        case .sticker: "Sticker"
+        case .mochi: "Mochi"
+        case .bitbot: "Bitbots"
+        }
+    }
+
     static func percent(_ value: Double) -> String { "\(Int(value.rounded()))%" }
 
     static func time(_ date: Date) -> String { format(date, "HH:mm") }

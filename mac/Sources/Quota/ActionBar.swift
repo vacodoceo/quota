@@ -1,5 +1,6 @@
 import ServiceManagement
 import SwiftUI
+import UsageKit
 
 struct ActionBar: View {
     static let height: CGFloat = 38
@@ -41,6 +42,8 @@ struct ActionsMenu: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            BuddyPicker()
+            Rectangle().fill(.primary.opacity(0.09)).frame(height: 1).padding(.vertical, 5)
             ActionRow(title: "Avisarme de la cuota", symbol: "bell", isOn: sendsAlerts) {
                 sendsAlerts.toggle()
                 Preferences.sendsAlerts = sendsAlerts
@@ -53,11 +56,63 @@ struct ActionsMenu: View {
                 .keyboardShortcut("q")
         }
         .padding(5)
-        .frame(width: 230)
+        .frame(width: 250)
         .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.14)) }
         .shadow(color: .black.opacity(0.3), radius: 14, y: 5)
         .onExitCommand { isPresented = false }
+    }
+}
+
+private struct BuddyPicker: View {
+    @AppStorage(Preferences.buddyKey) private var choice = BuddyChoice(.minimal)
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(spacing: 4), count: 3), spacing: 4) {
+            ForEach(BuddyStyle.allCases) { style in
+                BuddyOption(title: Copy.name(of: style), isSelected: choice == BuddyChoice(style)) {
+                    choice = BuddyChoice(style)
+                } preview: {
+                    HStack(spacing: 4) {
+                        ForEach(Provider.allCases) { provider in
+                            BuddyView(style: style, provider: provider, remainingPercent: 70).frame(width: 30, height: 30)
+                        }
+                    }
+                    .environment(\.isStill, true)
+                }
+            }
+            BuddyOption(title: "Al azar", isSelected: choice == .daily) { choice = .daily } preview: {
+                Image(systemName: "dice").font(.system(size: 20)).foregroundStyle(.secondary)
+            }
+            .help("Cambia todos los días")
+        }
+    }
+}
+
+private struct BuddyOption<Preview: View>: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    @ViewBuilder let preview: Preview
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                preview.frame(height: 34).allowsHitTesting(false)
+                Text(title).font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
+            .background(.primary.opacity(isSelected ? 0.11 : isHovered ? 0.06 : 0), in: .rect(cornerRadius: 7))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

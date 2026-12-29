@@ -14,6 +14,8 @@ Queda en Aplicaciones y se abre sola al iniciar el Mac; eso se cambia en el men�
 
 En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
 
+**Personajes.** En **Más** (⌘K) eliges entre Mínimo, Garabato, Sticker, Mochi y Bitbots, o "Al azar", que cambia todos los días y pasa por todos antes de repetir.
+
 **Avisos.** Quota avisa cuando a un servicio le queda 20% y 5%, y cuando se renueva una cuota. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
 **Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.

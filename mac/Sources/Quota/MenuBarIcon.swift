@@ -7,7 +7,7 @@ enum MenuBarIcon {
     private static let side: CGFloat = 16
     private static let gap: CGFloat = 4
 
-    static func image(usages: [Provider: Usage], suggested: Provider?) -> NSImage {
+    static func image(style: BuddyStyle, usages: [Provider: Usage], suggested: Provider?) -> NSImage {
         let count = CGFloat(Provider.allCases.count)
         let size = NSSize(width: count * side + (count - 1) * gap, height: side)
 
@@ -16,7 +16,7 @@ enum MenuBarIcon {
             for (index, provider) in Provider.allCases.enumerated() {
                 let rect = CGRect(x: CGFloat(index) * (side + gap), y: 0, width: side, height: side)
                 let remaining = usages[provider]?.keyLimit?.remainingPercent ?? 0
-                draw(provider, in: rect, level: remaining / 100, isAwake: provider == suggested, context: context)
+                draw(style.silhouette(provider), in: rect, level: remaining / 100, isAwake: provider == suggested, context: context)
             }
             return true
         }
@@ -29,16 +29,22 @@ enum MenuBarIcon {
     }
 
     private static func draw(
-        _ provider: Provider, in rect: CGRect, level: Double, isAwake: Bool, context: CGContext
+        _ silhouette: Path, in rect: CGRect, level: Double, isAwake: Bool, context: CGContext
     ) {
-        let body = BuddyShape(provider: provider).path(in: rect).cgPath
+        let bounds = silhouette.boundingRect
+        let scale = rect.width / max(bounds.width, bounds.height)
+        let body = silhouette
+            .offsetBy(dx: -bounds.midX, dy: -bounds.midY)
+            .applying(CGAffineTransform(scaleX: scale, y: scale))
+            .offsetBy(dx: rect.midX, dy: rect.midY).cgPath
         context.saveGState()
         context.addPath(body)
         context.clip()
         context.setFillColor(NSColor.black.withAlphaComponent(0.3).cgColor)
         context.fill(rect)
         context.setFillColor(NSColor.black.cgColor)
-        context.fill(CGRect(x: rect.minX, y: rect.maxY - rect.height * level, width: rect.width, height: rect.height * level))
+        let filled = body.boundingBoxOfPath.height * level
+        context.fill(CGRect(x: rect.minX, y: body.boundingBoxOfPath.maxY - filled, width: rect.width, height: filled))
         context.restoreGState()
 
         // Eyes are cut out of the liquid, or drawn solid when the liquid doesn't reach them.

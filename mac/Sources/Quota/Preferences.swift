@@ -2,6 +2,8 @@ import Foundation
 import UsageKit
 
 enum Preferences {
+    static let buddyKey = "buddy"
+
     private static var defaults: UserDefaults { .standard }
 
     static var sendsAlerts: Bool {

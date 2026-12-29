@@ -127,3 +127,13 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
     #expect(usage(session: 50).keyLimit?.label == "Semana")
     #expect(usage(session: 10).keyLimit?.label == "5 horas")
 }
+
+@Test func picksADifferentOptionEachDay() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let picks = (0..<60).map { DailyPick.index(on: now.addingTimeInterval(Double($0) * 86400), count: 5, calendar: calendar) }
+
+    #expect(Set(picks) == [0, 1, 2, 3, 4])
+    #expect(zip(picks, picks.dropFirst()).allSatisfy { $0 != $1 })
+    #expect(DailyPick.index(on: now.addingTimeInterval(9 * 3600), count: 5, calendar: calendar) == picks[0])
+}

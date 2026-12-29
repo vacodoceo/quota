@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct QuotaApp: App {
     @State private var store: UsageStore
+    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     private let notifier: Notifier
 
     init() {
@@ -35,7 +36,9 @@ struct QuotaApp: App {
         MenuBarExtra {
             PanelView(store: store)
         } label: {
-            Image(nsImage: MenuBarIcon.image(usages: store.usages, suggested: store.suggestion?.provider))
+            Image(nsImage: MenuBarIcon.image(
+                style: buddy.style(on: store.updatedAt ?? .now), usages: store.usages, suggested: store.suggestion?.provider
+            ))
         }
         .menuBarExtraStyle(.window)
     }
