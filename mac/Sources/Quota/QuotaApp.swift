@@ -6,14 +6,17 @@ struct QuotaApp: App {
     @State private var store: UsageStore
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     private let notifier: Notifier
+    private let updater: Updater
     private let pets: Pets
 
     init() {
         let store = UsageStore()
         let notifier = Notifier()
+        let updater = Updater()
         store.onAlerts = { [unowned store] in notifier.send($0, usages: store.usages) }
         notifier.start()
         store.startPolling()
+        updater.start()
         Self.openAtLoginByDefault()
 
         // The panel is the app's only window, and its view doesn't reliably reappear each time it opens.
@@ -28,7 +31,8 @@ struct QuotaApp: App {
 
         _store = State(initialValue: store)
         self.notifier = notifier
-        pets = Pets(store: store, notifier: notifier)
+        self.updater = updater
+        pets = Pets(store: store, notifier: notifier, updater: updater)
     }
 
     /// Only once, so turning it off in the menu sticks.
@@ -39,7 +43,7 @@ struct QuotaApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PanelView(store: store, notifier: notifier)
+            PanelView(store: store, notifier: notifier, updater: updater)
         } label: {
             Image(nsImage: MenuBarIcon.image(
                 style: buddy.style(on: store.updatedAt ?? .now), usages: store.usages, suggested: store.suggestion?.provider

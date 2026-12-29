@@ -4,6 +4,7 @@ import UsageKit
 struct PanelView: View {
     let store: UsageStore
     let notifier: Notifier
+    let updater: Updater
 
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
@@ -40,7 +41,7 @@ struct PanelView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if showsActions {
-                ActionsMenu(notifier: notifier, isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 6)
+                ActionsMenu(notifier: notifier, updater: updater, isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 3)
             }
         }
     }

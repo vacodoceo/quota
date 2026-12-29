@@ -16,14 +16,16 @@ final class Pets {
 
     private let store: UsageStore
     private let notifier: Notifier
+    private let updater: Updater
     private let state = PetsState()
     private var window: NSPanel?
     private var bubble: NSPanel?
     private var popover: NSPopover?
 
-    init(store: UsageStore, notifier: Notifier) {
+    init(store: UsageStore, notifier: Notifier, updater: Updater) {
         self.store = store
         self.notifier = notifier
+        self.updater = updater
         let center = NotificationCenter.default
         for name in [UserDefaults.didChangeNotification, NSApplication.didChangeScreenParametersNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -116,7 +118,7 @@ final class Pets {
         if let popover, popover.isShown { return popover.close() }
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: PanelView(store: store, notifier: notifier))
+        popover.contentViewController = NSHostingController(rootView: PanelView(store: store, notifier: notifier, updater: updater))
         NSApp.activate()
         popover.show(relativeTo: view.bounds, of: view, preferredEdge: Preferences.petsPlace.y > 0.5 ? .minY : .maxY)
         self.popover = popover

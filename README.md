@@ -34,9 +34,11 @@ En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que
 
 **Avisos.** La primera vez, el panel te ofrece activarlos: aprieta **Activar** y Quota te lleva al permiso de macOS. Quota avisa cuando a un servicio le queda 20%, cuando llega a 0% y cuando se renueva. Cada aviso se apaga por separado en **Más**. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
+**Versiones nuevas.** Quota busca una versión nueva cada día en este repo y la instala sola cuando no estás mirando el panel. En **Más** puedes apagar eso con **Automática**, o apretar **Buscar** para revisar al tiro. Cada versión va firmada y Quota rechaza las que no calzan con esa firma. De eso se encarga [Sparkle](https://sparkle-project.org).
+
 **Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.
 
-`./mac/build-app.sh --zip` arma el archivo que se publica en Releases.
+Para publicar una versión, sube `VERSION` y `BUILD_NUMBER` en `mac/build-app.sh`, corre `./mac/build-app.sh --zip` y agrega `Quota.zip` y `appcast.xml` a un release `v<versión>`. Las apps instaladas se enteran por `appcast.xml`. La llave que firma está en el llavero de quien publica.
 
 Está inspirada en [CodexBar](https://github.com/steipete/CodexBar), de Peter Steinberger, pero no usa su código. Los tests corren con `swift test` dentro de `mac`.
 

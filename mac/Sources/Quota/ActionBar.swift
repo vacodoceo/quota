@@ -36,7 +36,7 @@ struct ActionBar: View {
 }
 
 private enum MenuItem: Hashable {
-    case buddy(BuddyChoice), pets, alert(QuotaAlert.Kind), allowAlerts, openAtLogin, quit
+    case buddy(BuddyChoice), pets, alert(QuotaAlert.Kind), allowAlerts, openAtLogin, updateByItself, checkForUpdates, quit
 
     static let buddies = BuddyStyle.allCases.map { MenuItem.buddy(BuddyChoice($0)) } + [.buddy(.daily)]
     static let buddyColumns = 3
@@ -45,7 +45,7 @@ private enum MenuItem: Hashable {
     static func rows(canAlert: Bool) -> [[MenuItem]] {
         stride(from: 0, to: buddies.count, by: buddyColumns).map {
             Array(buddies[$0..<min($0 + buddyColumns, buddies.count)])
-        } + [[.pets], canAlert ? QuotaAlert.Kind.allCases.map(MenuItem.alert) : [.allowAlerts], [.openAtLogin], [.quit]]
+        } + [[.pets], canAlert ? QuotaAlert.Kind.allCases.map(MenuItem.alert) : [.allowAlerts], [.openAtLogin], [.updateByItself, .checkForUpdates], [.quit]]
     }
 }
 
@@ -83,6 +83,7 @@ private struct MenuCursor {
 
 struct ActionsMenu: View {
     let notifier: Notifier
+    let updater: Updater
     @Binding var isPresented: Bool
     @Environment(\.theme) private var theme
 
@@ -102,12 +103,7 @@ struct ActionsMenu: View {
             }
             Hairline().padding(.vertical, 5)
             item(.pets) { ActionRow(title: "Mascotas en la pantalla", symbol: "pin", isOn: showsPets, isHighlighted: $0) }
-            HStack(spacing: 4) {
-                CenteredSymbol(name: "bell", size: 12.5, weight: .regular, color: theme.ink.opacity(0.6))
-                    .frame(width: 18, height: 18)
-                    .padding(.trailing, 3)
-                Text("Avisar").themeFont(12.5)
-                Spacer(minLength: 0)
+            ChipRow(title: "Avisar", symbol: "bell") {
                 if notifier.needsPermission {
                     item(.allowAlerts) { Chip(title: "Activar…", isOn: true, isHighlighted: $0) }
                         .help("macOS todavía no deja que Quota te avise")
@@ -117,14 +113,19 @@ struct ActionsMenu: View {
                     }
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(height: 32)
             item(.openAtLogin) { ActionRow(title: "Abrir al iniciar sesión", symbol: "power", isOn: opensAtLogin, isHighlighted: $0) }
+            ChipRow(title: "Versión \(Bundle.main.version ?? "")", symbol: "arrow.down.circle") {
+                item(.updateByItself) { Chip(title: "Automática", isOn: updater.isAutomatic, isHighlighted: $0) }
+                    .help("Instalar las versiones nuevas sin preguntar")
+                    .accessibilityAddTraits(updater.isAutomatic ? .isSelected : [])
+                item(.checkForUpdates) { Chip(title: "Buscar", isOn: false, inkOpacity: 0.85, isHighlighted: $0) }
+                    .help("Buscar una versión nueva ahora")
+            }
             item(.quit) { ActionRow(title: "Salir de Quota", symbol: "xmark.circle", key: "Q", isHighlighted: $0) }
                 .keyboardShortcut("q")
         }
         .padding(5)
-        .frame(width: 250)
+        .frame(width: 280)
         .background {
             let shape = theme.shape(10)
             shape.fill(theme.surface)
@@ -162,6 +163,10 @@ struct ActionsMenu: View {
         case .openAtLogin:
             try? opensAtLogin ? SMAppService.mainApp.unregister() : SMAppService.mainApp.register()
             opensAtLogin = SMAppService.mainApp.status == .enabled
+        case .updateByItself: updater.toggleAutomatic()
+        case .checkForUpdates:
+            isPresented = false
+            updater.check()
         case .quit: NSApp.terminate(nil)
         }
     }
@@ -196,6 +201,7 @@ private struct AlertToggle: View {
 struct Chip: View {
     let title: String
     let isOn: Bool
+    var inkOpacity = 0.55
     let isHighlighted: Bool
 
     @Environment(\.theme) private var theme
@@ -204,7 +210,7 @@ struct Chip: View {
         Text(title)
             .themeFont(11, .medium)
             .fixedSize()
-            .foregroundStyle(isOn ? theme.surface : theme.ink.opacity(0.55))
+            .foregroundStyle(isOn ? theme.surface : theme.ink.opacity(inkOpacity))
             .padding(.horizontal, 7)
             .frame(height: 21)
             .background(theme.ink.opacity(isOn ? 0.85 : 0.08), in: theme.shape(5))
@@ -254,6 +260,31 @@ private struct BuddyOption: View {
     }
 }
 
+/// The menu has to fit over the shortest panel, the one without any CLI connected.
+private let actionHeight: CGFloat = 29
+
+/// A row whose choices are chips.
+private struct ChipRow<Chips: View>: View {
+    let title: String
+    let symbol: String
+    @ViewBuilder let chips: Chips
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 4) {
+            CenteredSymbol(name: symbol, size: 12.5, weight: .regular, color: theme.ink.opacity(0.6))
+                .frame(width: 18, height: 18)
+                .padding(.trailing, 3)
+            Text(title).themeFont(12.5).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            chips
+        }
+        .padding(.horizontal, 8)
+        .frame(height: actionHeight)
+    }
+}
+
 private struct ActionRow: View {
     let title: String
     let symbol: String
@@ -266,8 +297,8 @@ private struct ActionRow: View {
     var body: some View {
         HStack(spacing: 8) {
             CenteredSymbol(name: symbol, size: 12.5, weight: .regular, color: theme.ink.opacity(0.6)).frame(width: 18, height: 18)
-            Text(title)
-            Spacer()
+            Text(title).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
             if isOn == true { CenteredSymbol(name: "checkmark", size: 10, weight: .semibold, color: theme.ink).frame(width: 14, height: 14) }
             if let key {
                 Keycap("⌘")
@@ -276,7 +307,7 @@ private struct ActionRow: View {
         }
         .themeFont(12.5)
         .padding(.horizontal, 8)
-        .frame(height: 32)
+        .frame(height: actionHeight)
         .background(.primary.opacity(isHighlighted ? 0.11 : 0), in: theme.shape(7))
         .accessibilityAddTraits(isOn == true ? .isSelected : [])
     }
@@ -295,4 +326,8 @@ private struct ShortcutLabel: View {
         .fixedSize()
         .contentShape(.rect)
     }
+}
+
+private extension Bundle {
+    var version: String? { infoDictionary?["CFBundleShortVersionString"] as? String }
 }
