@@ -20,6 +20,21 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The CLI that reports the usage.
+    public var toolName: String {
+        switch self {
+        case .chatGPT: "Codex CLI"
+        case .claude: "Claude Code"
+        }
+    }
+
+    public var installPage: URL {
+        switch self {
+        case .chatGPT: URL(string: "https://developers.openai.com/codex/cli")!
+        case .claude: URL(string: "https://code.claude.com/docs/en/setup")!
+        }
+    }
+
     public func readUsage() async throws -> Usage {
         switch self {
         case .chatGPT: try await CodexUsage.read()
@@ -101,6 +116,17 @@ public struct UsageError: LocalizedError, Sendable {
     let message: String
 
     public var errorDescription: String? { message }
+}
+
+public struct MissingToolError: LocalizedError, Sendable {
+    let name: String
+
+    public var errorDescription: String? { "No encontré la CLI `\(name)`. Instálala e inicia sesión." }
+}
+
+/// The provider is limiting how often it can be asked. Nothing is wrong with the user's session.
+public struct BusyProviderError: LocalizedError, Sendable {
+    public var errorDescription: String? { "El servicio no entrega el dato por ahora." }
 }
 
 public struct Suggestion: Equatable, Sendable {

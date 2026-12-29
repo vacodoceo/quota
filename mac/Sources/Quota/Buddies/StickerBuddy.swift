@@ -14,6 +14,8 @@ struct StickerBuddy: View {
     }
 
     private static func draw(_ context: inout GraphicsContext, _ pose: Pose) {
+        // The legs and the shadow weigh down.
+        context.translateBy(x: 0, y: -4)
         let colors = pose.palette
         let asleep = pose.mood == .asleep
         let bounce = asleep ? 0 : abs(sin(pose.time * (pose.mood == .thriving ? 3 : 1.6))) * (pose.mood == .thriving ? 2.4 : 1) + pose.hover * 5

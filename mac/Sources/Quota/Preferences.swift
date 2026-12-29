@@ -3,12 +3,24 @@ import UsageKit
 
 enum Preferences {
     static let buddyKey = "buddy"
+    static let showsPetsKey = "showsPets"
 
     private static var defaults: UserDefaults { .standard }
 
-    static var sendsAlerts: Bool {
-        get { defaults.object(forKey: "sendsAlerts") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "sendsAlerts") }
+    static var showsPets: Bool {
+        get { defaults.bool(forKey: showsPetsKey) }
+        set { defaults.set(newValue, forKey: showsPetsKey) }
+    }
+
+    static var petsPlace: PetsPlace {
+        get { decode("petsPlace") ?? PetsPlace(x: 1, y: 0.08, screen: nil) }
+        set { encode(newValue, "petsPlace") }
+    }
+
+    static func alertKey(_ kind: QuotaAlert.Kind) -> String { "alert.\(kind.rawValue)" }
+
+    static func sends(_ kind: QuotaAlert.Kind) -> Bool {
+        defaults.object(forKey: alertKey(kind)) as? Bool ?? true
     }
 
     static var didSetOpenAtLogin: Bool {
@@ -20,6 +32,11 @@ enum Preferences {
     static var lastSeen: [String: Usage] {
         get { decode("lastSeen") ?? [:] }
         set { encode(newValue, "lastSeen") }
+    }
+
+    static var readAt: [String: Date] {
+        get { decode("readAt") ?? [:] }
+        set { encode(newValue, "readAt") }
     }
 
     private static func decode<Value: Decodable>(_ key: String) -> Value? {

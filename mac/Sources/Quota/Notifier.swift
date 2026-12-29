@@ -20,8 +20,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func send(_ alerts: [QuotaAlert], usages: [Provider: Usage]) {
-        guard Preferences.sendsAlerts else { return }
-        for alert in alerts {
+        for alert in alerts where Preferences.sends(alert.kind) {
             let content = UNMutableNotificationContent()
             (content.title, content.body) = Copy.notification(for: alert, usages: usages, now: .now)
             content.sound = .default

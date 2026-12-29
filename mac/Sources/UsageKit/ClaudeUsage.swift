@@ -34,7 +34,9 @@ enum ClaudeUsage {
             )
         }
         guard !limits.isEmpty else {
-            throw UsageError(message: "Claude no entregó límites. Abre `claude` y revisa `/usage`.")
+            // The CLI leaves the limits out, without an error, when Anthropic rejects the request for asking too often.
+            if text.contains("using your subscription") { throw BusyProviderError() }
+            throw UsageError(message: "Claude no está usando tu suscripción. Abre `claude` en la terminal y entra a tu cuenta con `/login`.")
         }
         return Usage(limits: limits, freeResets: nil)
     }

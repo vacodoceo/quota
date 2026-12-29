@@ -1,0 +1,292 @@
+import AppKit
+import SwiftUI
+import UsageKit
+
+/// Where the pets sit, as fractions of the free space, so they stay on their edge if the screen changes.
+struct PetsPlace: Codable, Equatable {
+    var x, y: Double
+    var screen: String?
+}
+
+/// The characters floating over every app. Drag them anywhere: near an edge, they stick to it.
+@MainActor
+final class Pets {
+    private static let edge: CGFloat = 10
+    private static let snapDistance: CGFloat = 70
+
+    private let store: UsageStore
+    private let state = PetsState()
+    private var window: NSPanel?
+    private var bubble: NSPanel?
+    private var popover: NSPopover?
+
+    init(store: UsageStore) {
+        self.store = store
+        let center = NotificationCenter.default
+        for name in [UserDefaults.didChangeNotification, NSApplication.didChangeScreenParametersNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.update() }
+            }
+        }
+        Task { update() }
+    }
+
+    private func update() {
+        guard Preferences.showsPets else {
+            hideBubble()
+            window?.orderOut(nil)
+            window = nil
+            return
+        }
+        guard window == nil else { return settle(animated: false) }
+        let window = Self.overlay(PetsView(store: store, state: state))
+        let handle = PetsHandle(content: window.contentView!)
+        handle.onHover = { [weak self] in self?.hover($0) }
+        handle.onDrag = { [weak self] in self?.hideBubble() }
+        handle.onDrop = { [weak self] in self?.drop() }
+        handle.onClick = { [weak self] in self?.openPanel(from: $0) }
+        window.contentView = handle
+        self.window = window
+        settle(animated: false)
+        window.orderFrontRegardless()
+    }
+
+    // MARK: - Place
+
+    private func settle(animated: Bool) {
+        guard let window else { return }
+        let place = Preferences.petsPlace
+        let screen = NSScreen.screens.first { $0.localizedName == place.screen } ?? NSScreen.main ?? NSScreen.screens.first
+        guard let area = screen?.visibleFrame.insetBy(dx: Self.edge, dy: Self.edge) else { return }
+        let origin = NSPoint(
+            x: area.minX + (area.width - window.frame.width) * place.x,
+            y: area.minY + (area.height - window.frame.height) * place.y
+        )
+        guard origin != window.frame.origin else { return }
+        window.setFrame(NSRect(origin: origin, size: window.frame.size), display: true, animate: animated)
+    }
+
+    private func drop() {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return }
+        let area = screen.visibleFrame.insetBy(dx: Self.edge, dy: Self.edge)
+        func fraction(_ position: CGFloat, _ start: CGFloat, _ free: CGFloat) -> Double {
+            let offset = position - start
+            if offset < Self.snapDistance { return 0 }
+            if free - offset < Self.snapDistance { return 1 }
+            return offset / free
+        }
+        Preferences.petsPlace = PetsPlace(
+            x: fraction(window.frame.minX, area.minX, area.width - window.frame.width),
+            y: fraction(window.frame.minY, area.minY, area.height - window.frame.height),
+            screen: screen.localizedName
+        )
+        settle(animated: true)
+    }
+
+    // MARK: - Reactions
+
+    private func hover(_ provider: Provider?) {
+        guard state.hovered != provider else { return }
+        state.hovered = provider
+        hideBubble()
+        guard let provider, let window, popover?.isShown != true else { return }
+        let bubble = Self.overlay(PetBubble(provider: provider, store: store))
+        bubble.ignoresMouseEvents = true
+        let area = (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame
+        let size = bubble.frame.size
+        let center = window.frame.minX + window.frame.width * (CGFloat(provider.index) + 0.5) / CGFloat(Provider.allCases.count)
+        let isAbove = window.frame.maxY + size.height < area.maxY
+        bubble.setFrameOrigin(NSPoint(
+            x: min(max(center - size.width / 2, area.minX), area.maxX - size.width),
+            y: isAbove ? window.frame.maxY : window.frame.minY - size.height
+        ))
+        bubble.orderFrontRegardless()
+        self.bubble = bubble
+    }
+
+    private func hideBubble() {
+        bubble?.orderOut(nil)
+        bubble = nil
+    }
+
+    private func openPanel(from view: NSView) {
+        hideBubble()
+        if let popover, popover.isShown { return popover.close() }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: PanelView(store: store))
+        NSApp.activate()
+        popover.show(relativeTo: view.bounds, of: view, preferredEdge: Preferences.petsPlace.y > 0.5 ? .minY : .maxY)
+        self.popover = popover
+        Task { await store.refreshIfStale() }
+    }
+
+    /// Floats over full-screen apps too, and never takes the focus.
+    private static func overlay(_ view: some View) -> NSPanel {
+        let host = NSHostingView(rootView: view)
+        let panel = NSPanel(
+            contentRect: NSRect(origin: .zero, size: host.fittingSize),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        panel.isReleasedWhenClosed = false
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.hidesOnDeactivate = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.contentView = host
+        return panel
+    }
+}
+
+@MainActor
+@Observable
+private final class PetsState {
+    var hovered: Provider?
+}
+
+/// Tells clicks from drags and follows the pointer, even when another app is active.
+private final class PetsHandle: NSView {
+    var onHover: (Provider?) -> Void = { _ in }
+    var onDrag: () -> Void = {}
+    var onDrop: () -> Void = {}
+    var onClick: (NSView) -> Void = { _ in }
+
+    init(content: NSView) {
+        super.init(frame: content.frame)
+        content.autoresizingMask = [.width, .height]
+        addSubview(content)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self
+        ))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("Mascotas de Quota")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick(self)
+        return true
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let position = convert(event.locationInWindow, from: nil).x / bounds.width
+        let index = Int(position * CGFloat(Provider.allCases.count))
+        onHover(Provider.allCases.indices.contains(index) ? Provider.allCases[index] : nil)
+    }
+
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseExited(with event: NSEvent) { onHover(nil) }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        let press = NSEvent.mouseLocation
+        let origin = window.frame.origin
+        var isDragging = false
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), next.type != .leftMouseUp {
+            let pointer = NSEvent.mouseLocation
+            let offset = NSPoint(x: pointer.x - press.x, y: pointer.y - press.y)
+            // A shaky click is still a click.
+            guard isDragging || hypot(offset.x, offset.y) > 4 else { continue }
+            if !isDragging { onDrag() }
+            isDragging = true
+            window.setFrameOrigin(NSPoint(x: origin.x + offset.x, y: origin.y + offset.y))
+        }
+        isDragging ? onDrop() : onClick(self)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Esconder mascotas", action: #selector(hidePets), keyEquivalent: "").target = self
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    @objc private func hidePets() { Preferences.showsPets = false }
+}
+
+private struct PetsView: View {
+    let store: UsageStore
+    let state: PetsState
+
+    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isResting = false
+
+    var body: some View {
+        let style = buddy.style(on: store.updatedAt ?? .now)
+        HStack(spacing: 6) {
+            ForEach(Provider.allCases) { provider in
+                BuddyView(
+                    style: style, provider: provider,
+                    remainingPercent: store.usages[provider]?.keyLimit?.remainingPercent
+                )
+                .frame(width: 60, height: 60)
+                .background {
+                    // The minimal body is see-through, and the desktop would show behind it.
+                    if style == .minimal {
+                        MinimalBuddy.shape(provider, radius: 46).applying(CGAffineTransform(scaleX: 0.6, y: 0.6))
+                            .fill(Theme(isDark: colorScheme == .dark).surface)
+                    }
+                }
+                .environment(\.isExcited, state.hovered == provider)
+            }
+        }
+        .padding(12)
+        .environment(\.isResting, isResting && state.hovered == nil)
+        .task {
+            // They are always on screen, so they move for a while and then rest to save energy.
+            while !Task.isCancelled {
+                isResting = false
+                try? await Task.sleep(for: .seconds(5))
+                isResting = true
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+}
+
+private struct PetBubble: View {
+    let provider: Provider
+    let store: UsageStore
+
+    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let theme = Theme(style: buddy.style(on: store.updatedAt ?? .now), isDark: colorScheme == .dark)
+        let shape = theme.shape(9)
+        let limit = store.usages[provider]?.keyLimit
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                Text(provider.name)
+                if let limit {
+                    Text(Copy.percent(limit.remainingPercent)).foregroundStyle(limit.remainingPercent <= 20 ? .red : provider.tint)
+                }
+            }
+            .themeFont(12.5, .semibold)
+            Text(limit.map { Copy.renewal(on: $0.resetsAt, now: .now) } ?? "Sin conectar").themeFont(11).foregroundStyle(.secondary)
+        }
+        .fixedSize()
+        .foregroundStyle(theme.ink)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
+        .background {
+            shape.fill(theme.surface)
+                .shadow(color: .black.opacity(0.25), radius: 5, y: 2)
+                .overlay { shape.stroke(theme.ink.opacity(theme.outline > 1 ? 0.85 : 0.12), lineWidth: theme.outline) }
+        }
+        .padding(8)
+        .environment(\.theme, theme)
+    }
+}
+
+private extension Provider {
+    var index: Int { Self.allCases.firstIndex(of: self)! }
+}

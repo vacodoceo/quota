@@ -27,7 +27,8 @@ test('parses the limits printed by claude /usage', () => {
 })
 
 test('fails when claude prints no limits', () => {
-  assert.throws(() => parseClaudeUsage('You are using an API key'), /no entregó límites/)
+  assert.throws(() => parseClaudeUsage('You are using an API key'), /no está usando tu suscripción/)
+  assert.throws(() => parseClaudeUsage('You are currently using your subscription'), /por ahora/)
 })
 
 test('parses resets across the year, without a date and with minutes', () => {

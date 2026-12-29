@@ -32,6 +32,7 @@ struct DoodleBuddy: View {
     }
 
     private static func draw(_ context: inout GraphicsContext, _ pose: Pose) {
+        context.translateBy(x: 0, y: 2)
         // Three drawings on a loop, the way hand-drawn animation "boils".
         let hand = Hand(frame: (pose.time * 6).rounded(.down).truncatingRemainder(dividingBy: 3))
         let ink = Color(white: pose.isDark ? 0.94 : 0.13)

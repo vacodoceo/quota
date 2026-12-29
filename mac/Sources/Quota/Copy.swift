@@ -3,16 +3,29 @@ import UsageKit
 
 /// Everything Quota says.
 enum Copy {
-    static func summary(usage: Usage?, error: String?, isSuggested: Bool, now: Date) -> String {
-        guard let limit = usage?.keyLimit else { return error == nil ? "Preguntando…" : "No pude leerlo" }
+    static func summary(usage: Usage?, problem: ReadProblem?, suggestion: Suggestion?, now: Date) -> String {
+        guard let limit = usage?.keyLimit else {
+            return switch problem {
+            case nil: "Preguntando…"
+            case .missingTool: "Sin conectar"
+            case .busy: "Sin datos por ahora"
+            case .failed: "No pude leerlo"
+            }
+        }
         let deadline = limit.resetsAt.flatMap { date -> String? in
             guard date > now else { return nil }
             return Calendar.current.isDateInToday(date) ? "las \(time(date))" : day(date)
         }
         if limit.remainingPercent <= 5 { return deadline.map { "Sin cuota hasta \($0)" } ?? "Sin cuota" }
-        if isSuggested { return "Aprovecha el \(percent(limit.remainingPercent)) que te queda" }
+        if let suggestion { return "Aprovecha el \(percent(suggestion.remainingPercent)) que te queda" }
         return ["Te queda \(percent(limit.remainingPercent))", deadline.map { "hasta \($0)" }]
             .compactMap { $0 }.joined(separator: " ")
+    }
+
+    static func busy(_ provider: Provider, readAt: Date?) -> String {
+        guard let readAt else { return "\(provider.name) no entrega el dato por ahora. Quota vuelve a intentarlo solo." }
+        let moment = Calendar.current.isDateInToday(readAt) ? "las \(time(readAt))" : "\(day(readAt)), \(time(readAt))"
+        return "Sin datos nuevos por ahora. Estos son de \(moment)."
     }
 
     static func renewal(on date: Date?, now: Date) -> String {
@@ -25,24 +38,23 @@ enum Copy {
     static func notification(
         for alert: QuotaAlert, usages: [Provider: Usage], now: Date
     ) -> (title: String, body: String) {
-        switch alert {
-        case .low(let provider, let limit):
-            let title = limit.remainingPercent <= 5
-                ? "\(provider.name) se está quedando dormido"
-                : "A \(provider.name) le queda \(percent(limit.remainingPercent))"
-            let renewal = limit.resetsAt.map { "Su \(limit.label.lowercased()) se renueva \(moment($0))." }
-            let backup = Provider.allCases
-                .filter { $0 != provider }
-                .compactMap { other in usages[other]?.tightestLimit.map { (other, $0.remainingPercent) } }
-                .first { $0.1 > 20 }
-                .map { "Pásate a \($0.0.name), que tiene \(percent($0.1))." }
-            return (title, [renewal, backup].compactMap { $0 }.joined(separator: " "))
-        case .renewed(let provider, let limit):
+        let (provider, limit) = (alert.provider, alert.limit)
+        guard alert.kind != .renewed else {
             return (
                 "\(provider.name) volvió con todo",
                 "Se renovó su \(limit.label.lowercased()): tienes \(percent(limit.remainingPercent))."
             )
         }
+        let title = alert.kind == .exhausted
+            ? "\(provider.name) se quedó sin cuota"
+            : "A \(provider.name) le queda \(percent(limit.remainingPercent))"
+        let renewal = limit.resetsAt.map { "Su \(limit.label.lowercased()) se renueva \(moment($0))." }
+        let backup = Provider.allCases
+            .filter { $0 != provider }
+            .compactMap { other in usages[other]?.tightestLimit.map { (other, $0.remainingPercent) } }
+            .first { $0.1 > 20 }
+            .map { "Pásate a \($0.0.name), que tiene \(percent($0.1))." }
+        return (title, [renewal, backup].compactMap { $0 }.joined(separator: " "))
     }
 
     static func name(of style: BuddyStyle) -> String {

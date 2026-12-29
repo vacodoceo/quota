@@ -79,7 +79,9 @@ export function parseClaudeUsage(text, now = new Date()) {
   })
 
   if (!limits.length) {
-    throw new Error('Claude no entregó límites. Corre `claude` y revisa con `/usage` que uses tu suscripción.')
+    // The CLI leaves the limits out, without an error, when Anthropic rejects the request for asking too often.
+    if (text.includes('using your subscription')) throw new Error('Claude no entrega el dato por ahora. Prueba en unos minutos.')
+    throw new Error('Claude no está usando tu suscripción. Corre `claude` y entra a tu cuenta con `/login`.')
   }
   return { limits, freeResets: null }
 }

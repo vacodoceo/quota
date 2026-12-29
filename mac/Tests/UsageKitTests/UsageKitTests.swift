@@ -28,6 +28,9 @@ private let now = date("2026-12-29T14:00:00Z")
 
 @Test func failsWhenClaudePrintsNoLimits() {
     #expect(throws: UsageError.self) { try ClaudeUsage.parse("You are using an API key", now: now) }
+    #expect(throws: BusyProviderError.self) {
+        try ClaudeUsage.parse("You are currently using your subscription to power your Claude Code usage", now: now)
+    }
 }
 
 @Test(arguments: [
@@ -93,9 +96,12 @@ func parsesClaudeResets(text: String, expected: String) {
 
 @Test(arguments: [
     // (window hours, remaining before, remaining after, expected alert)
-    (168.0, 25.0, 19.0, "low"),
+    (168.0, 25.0, 20.0, "low"),
     (168.0, 19.0, 18.0, nil),
-    (168.0, 6.0, 4.0, "low"),
+    (168.0, 6.0, 4.0, nil),
+    (168.0, 1.0, 0.0, "exhausted"),
+    (168.0, 25.0, 0.0, "exhausted"),
+    (168.0, 0.0, 0.0, nil),
     (168.0, 30.0, 100.0, "renewed"),
     (168.0, 97.0, 98.0, nil),
     (5.0, 30.0, 100.0, "renewed"),
@@ -108,12 +114,7 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
         )
         return Usage(limits: [limit], freeResets: nil)
     }
-    let kinds = QuotaAlert.changes(from: usage(before), to: usage(after), provider: .claude).map { alert in
-        switch alert {
-        case .low: "low"
-        case .renewed: "renewed"
-        }
-    }
+    let kinds = QuotaAlert.changes(from: usage(before), to: usage(after), provider: .claude).map(\.kind.rawValue)
     #expect(kinds == [expected].compactMap { $0 })
 }
 

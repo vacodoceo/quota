@@ -84,25 +84,35 @@ struct Stage: View {
     @State private var level: Double = 0
     @State private var hover: Double = 0
     @State private var isOnScreen = false
+    @State private var clock = PausableClock()
+    @Environment(\.isResting) private var isResting
+    @Environment(\.isExcited) private var isExcited
 
     private var holdsStill: Bool { isStill || reduceMotion }
+    private var isPaused: Bool { !isOnScreen || holdsStill || isResting }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / framesPerSecond, paused: !isOnScreen || holdsStill)) { context in
+        TimelineView(.animation(minimumInterval: 1 / framesPerSecond, paused: isPaused)) { context in
             FrameCanvas(level: level, hover: hover, draw: { canvas, level, hover in
                 draw(&canvas, Pose(
                     provider: provider, mood: Mood(remainingPercent: remainingPercent), isDark: colorScheme == .dark,
-                    time: holdsStill ? 1.5 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 9200),
+                    time: holdsStill ? 1.5 : clock.time(at: context.date),
                     level: level, hover: hover
                 ))
             })
         }
         .background(ScreenVisibilityReader(isOnScreen: $isOnScreen))
         .contentShape(.rect)
-        .onHover { hovering in withAnimation(holdsStill ? nil : .spring(duration: 0.45, bounce: 0.55)) { hover = hovering ? 1 : 0 } }
+        .onHover(perform: excite)
+        .onChange(of: isExcited) { excite(isExcited) }
+        .onChange(of: isPaused, initial: true) { clock.setPaused(isPaused, at: .now) }
         .onAppear(perform: fill)
         .onChange(of: remainingPercent, fill)
         .accessibilityHidden(true)
+    }
+
+    private func excite(_ isExcited: Bool) {
+        withAnimation(holdsStill ? nil : .spring(duration: 0.45, bounce: 0.55)) { hover = isExcited ? 1 : 0 }
     }
 
     private func fill() {
@@ -113,6 +123,27 @@ struct Stage: View {
 extension EnvironmentValues {
     /// Draws characters without motion, for thumbnails.
     @Entry var isStill = false
+    /// Freezes characters where they are.
+    @Entry var isResting = false
+    /// Makes characters react as if the pointer were over them.
+    @Entry var isExcited = false
+}
+
+/// Time that only advances while running, so characters resume from the pose they stopped at.
+private struct PausableClock {
+    private var elapsed = Double.random(in: 0..<60)
+    private var startedAt: Date?
+
+    func time(at date: Date) -> Double { elapsed + (startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0) }
+
+    mutating func setPaused(_ isPaused: Bool, at date: Date) {
+        if isPaused {
+            elapsed = time(at: date)
+            startedAt = nil
+        } else if startedAt == nil {
+            startedAt = date
+        }
+    }
 }
 
 private struct FrameCanvas: View, Animatable {

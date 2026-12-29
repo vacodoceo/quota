@@ -6,6 +6,7 @@ struct QuotaApp: App {
     @State private var store: UsageStore
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     private let notifier: Notifier
+    private let pets: Pets
 
     init() {
         let store = UsageStore()
@@ -24,6 +25,7 @@ struct QuotaApp: App {
 
         _store = State(initialValue: store)
         self.notifier = notifier
+        pets = Pets(store: store)
     }
 
     /// Only once, so turning it off in the menu sticks.

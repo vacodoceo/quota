@@ -2,7 +2,7 @@
 
 Cuánta cuota te queda en ChatGPT (Codex) y Claude, cuándo se renueva y cuál conviene usar primero, en la barra de menú de tu Mac.
 
-![Los cinco personajes, en claro y oscuro](docs/characters.png)
+![Los cinco temas, en claro y oscuro](docs/characters.png)
 
 <img src="docs/panel.png" width="360" alt="El panel de Quota con el selector de personajes">
 
@@ -26,9 +26,13 @@ Se abre sola al iniciar el Mac; eso se cambia en el menú **Más** (⌘K).
 
 En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
 
-**Personajes.** En **Más** (⌘K) eliges entre Mínimo, Garabato, Sticker, Mochi y Bitbots, o "Al azar", que cambia todos los días y pasa por todos antes de repetir.
+**Personajes.** En **Más** (⌘K) eliges entre Mínimo, Garabato, Sticker, Mochi y Bitbots, o "Al azar", que cambia todos los días y pasa por todos antes de repetir. Cada uno trae su propio tema: tipografía, íconos, colores y formas.
 
-**Avisos.** Quota avisa cuando a un servicio le queda 20% y 5%, y cuando se renueva una cuota. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
+**Mascotas en la pantalla.** Actívalas en **Más** y los personajes flotan sobre todas tus apps. Arrástralos adonde quieras; cerca de un borde se anclan. Al pasar el mouse muestran la cuota, con un clic abren el panel y con clic derecho se esconden.
+
+**Lectura.** Quota consulta cada 10 minutos. Si Claude responde que le preguntan muy seguido, espera 20 minutos y mientras tanto muestra el último dato, con su hora.
+
+**Avisos.** Quota avisa cuando a un servicio le queda 20%, cuando llega a 0% y cuando se renueva. Cada aviso se apaga por separado en **Más**. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
 **Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.
 

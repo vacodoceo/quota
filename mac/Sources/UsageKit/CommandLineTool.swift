@@ -11,7 +11,7 @@ enum CommandLineTool {
     ) async throws -> [String] {
         let path = await searchPath.value
         guard let executable = locate(name, in: path) else {
-            throw UsageError(message: "No encontré la CLI `\(name)`. Instálala e inicia sesión.")
+            throw MissingToolError(name: name)
         }
 
         var environment = ProcessInfo.processInfo.environment
@@ -28,7 +28,7 @@ enum CommandLineTool {
     /// Apps opened from Finder get a minimal PATH, so the login shell provides the real one.
     private static let searchPath = Task<String, Never> {
         let environment = ProcessInfo.processInfo.environment
-        let marker = "__CUOTA_PATH__"
+        let marker = "__QUOTA_PATH__"
         let output = try? await launch(
             URL(filePath: environment["SHELL"] ?? "/bin/zsh"),
             ["-lic", "printf '\\n\(marker)%s\\n' \"$PATH\""],

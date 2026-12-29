@@ -2,32 +2,57 @@ import Foundation
 import Observation
 import UsageKit
 
+enum ReadProblem: Equatable {
+    case missingTool, busy
+    case failed(String)
+
+    init(_ error: any Error) {
+        self = switch error {
+        case is MissingToolError: .missingTool
+        case is BusyProviderError: .busy
+        default: .failed(error.localizedDescription)
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class UsageStore {
-    private static let refreshInterval: TimeInterval = 5 * 60
-    private static let staleAfter: TimeInterval = 60
+    private static let refreshInterval: TimeInterval = 10 * 60
+    private static let staleAfter: TimeInterval = 5 * 60
+    /// How long to leave a provider alone after it says it is being asked too often.
+    private static let busyPause: TimeInterval = 20 * 60
+
     private(set) var usages: [Provider: Usage]
-    private(set) var errors: [Provider: String]
+    /// Why the last read failed. The previous usage stays.
+    private(set) var problems: [Provider: ReadProblem]
+    private(set) var readAt: [Provider: Date]
     private(set) var updatedAt: Date?
     private(set) var isRefreshing = false
 
     @ObservationIgnored var onAlerts: ([QuotaAlert]) -> Void = { _ in }
     @ObservationIgnored private var lastSeen = Preferences.lastSeen
+    @ObservationIgnored private var pausedUntil: [Provider: Date] = [:]
 
     init(
         usages: [Provider: Usage] = [:],
-        errors: [Provider: String] = [:],
+        problems: [Provider: ReadProblem] = [:],
+        readAt: [Provider: Date] = [:],
         updatedAt: Date? = nil
     ) {
         self.usages = usages
-        self.errors = errors
+        self.problems = problems
+        self.readAt = readAt
         self.updatedAt = updatedAt
     }
 
     var suggestion: Suggestion? { Suggestion.best(in: usages, now: .now) }
 
     func startPolling() {
+        for provider in Provider.allCases {
+            usages[provider] = lastSeen[provider.rawValue]
+            readAt[provider] = Preferences.readAt[provider.rawValue]
+        }
         Task {
             while !Task.isCancelled {
                 await refresh()
@@ -37,18 +62,20 @@ final class UsageStore {
     }
 
     func refreshIfStale() async {
-        guard let updatedAt, Date.now.timeIntervalSince(updatedAt) > Self.staleAfter else { return }
+        if let updatedAt, Date.now.timeIntervalSince(updatedAt) < Self.staleAfter { return }
         await refresh()
     }
 
-    func refresh() async {
-        guard !isRefreshing else { return }
+    /// `isForced` also asks the providers that wanted a pause.
+    func refresh(isForced: Bool = false) async {
+        let providers = Provider.allCases.filter { isForced || pausedUntil[$0, default: .distantPast] <= .now }
+        guard !isRefreshing, !providers.isEmpty else { return }
         isRefreshing = true
         defer { isRefreshing = false }
 
         var alerts: [QuotaAlert] = []
         await withTaskGroup(of: (Provider, Result<Usage, any Error>).self) { group in
-            for provider in Provider.allCases {
+            for provider in providers {
                 group.addTask {
                     do {
                         return (provider, .success(try await provider.readUsage()))
@@ -65,14 +92,19 @@ final class UsageStore {
                     }
                     lastSeen[provider.rawValue] = usage
                     usages[provider] = usage
-                    errors[provider] = nil
+                    problems[provider] = nil
+                    pausedUntil[provider] = nil
+                    readAt[provider] = .now
+                    updatedAt = .now
                 case .failure(let error):
-                    errors[provider] = error.localizedDescription
+                    let problem = ReadProblem(error)
+                    problems[provider] = problem
+                    pausedUntil[provider] = problem == .busy ? .now + Self.busyPause : nil
                 }
             }
         }
-        updatedAt = .now
         Preferences.lastSeen = lastSeen
+        Preferences.readAt = Dictionary(uniqueKeysWithValues: readAt.map { ($0.rawValue, $1) })
         if !alerts.isEmpty { onAlerts(alerts) }
     }
 

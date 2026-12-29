@@ -5,26 +5,32 @@ struct PanelView: View {
     let store: UsageStore
 
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     @State private var showsActions = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(Provider.allCases) { ProviderTile(provider: $0, store: store, now: context.date) }
-                }
-                .padding(14)
-                Hairline()
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Provider.allCases) { ProviderSection(provider: $0, store: store, now: context.date) }
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 8)
-                ActionBar(store: store, showsActions: $showsActions)
-            }
+            let theme = Theme(style: buddy.style(on: context.date), isDark: colorScheme == .dark)
+            panel(now: context.date).environment(\.theme, theme).foregroundStyle(theme.ink)
         }
         .frame(width: 360)
-        .background(colorScheme == .dark ? Color(white: 0.11) : Color(white: 0.98))
+    }
+
+    private func panel(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(Provider.allCases) { ProviderTile(provider: $0, store: store, now: now) }
+            }
+            .padding(14)
+            Hairline()
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Provider.allCases) { ProviderSection(provider: $0, store: store, now: now) }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
+            ActionBar(store: store, showsActions: $showsActions)
+        }
+        .background { PanelBackground() }
         .overlay {
             if showsActions {
                 Color.black.opacity(0.001).onTapGesture { showsActions = false }
@@ -43,7 +49,7 @@ private struct ProviderTile: View {
     let store: UsageStore
     let now: Date
 
-    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let usage = store.usages[provider]
@@ -52,33 +58,33 @@ private struct ProviderTile: View {
         Link(destination: provider.usagePage) {
             VStack(alignment: .leading, spacing: 8) {
                 BuddyView(
-                    style: buddy.style(on: now), provider: provider, remainingPercent: usage?.keyLimit?.remainingPercent
+                    style: theme.style, provider: provider, remainingPercent: usage?.keyLimit?.remainingPercent
                 )
                     .frame(width: 80, height: 80)
                     .frame(maxWidth: .infinity)
                     .frame(height: 108)
-                    .background(provider.tint.opacity(0.13), in: .rect(cornerRadius: 11))
+                    .background { TileBackground(tint: provider.tint) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
-                        Text(provider.name).font(.system(size: 13, weight: .semibold)).fixedSize()
+                        Text(provider.name).themeFont(13, .semibold).fixedSize()
                         Spacer(minLength: 0)
                         if let suggestion {
                             Text(Copy.shortRenewal(on: suggestion.resetsAt))
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(provider.tint)
+                                .themeFont(10, .medium)
+                                .foregroundStyle(theme.style == .sticker ? .white : provider.tint)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
-                                .background(provider.tint.opacity(0.17), in: .rect(cornerRadius: 5))
+                                .background(provider.tint.opacity(theme.style == .sticker ? 1 : 0.17), in: theme.shape(5))
                         }
                     }
                     Text(Copy.summary(
-                        usage: usage, error: store.errors[provider], isSuggested: suggestion != nil, now: now
+                        usage: usage, problem: store.problems[provider], suggestion: suggestion, now: now
                     ))
-                    .font(.system(size: 11.5))
+                    .themeFont(11.5)
                     .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
             }
             .contentShape(.rect)
         }
@@ -92,6 +98,8 @@ private struct ProviderSection: View {
     let store: UsageStore
     let now: Date
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -99,17 +107,33 @@ private struct ProviderSection: View {
                 Spacer()
                 if store.usages[provider] != nil { Text("Te queda") }
             }
-            .font(.system(size: 11, weight: .medium))
+            .themeFont(11, .medium)
             .foregroundStyle(.secondary)
             .padding(.top, 10)
             .padding(.bottom, 2)
 
-            if let error = store.errors[provider] {
+            switch store.problems[provider] {
+            case .missingTool:
+                Link(destination: provider.installPage) {
+                    Row(symbol: .install, tint: provider.tint, title: "Instala \(provider.toolName)", detail: "Quota lee tu cuota desde ahí") {
+                        CenteredSymbol(name: "arrow.up.right", size: 11, color: theme.ink.opacity(0.5)).frame(width: 16, height: 16)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            case .busy:
+                Text(Copy.busy(provider, readAt: store.readAt[provider]))
+                    .themeFont(11)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
+            case .failed(let error):
                 Text(LocalizedStringKey(error))
-                    .font(.system(size: 11.5))
+                    .themeFont(11.5)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 5)
+            case nil: EmptyView()
             }
             if let usage = store.usages[provider] {
                 ForEach(usage.limits) { limit in
@@ -120,16 +144,17 @@ private struct ProviderSection: View {
                             tint: limit.remainingPercent <= 20 ? .red : provider.tint
                         )
                         Text(Copy.percent(limit.remainingPercent))
-                            .font(.system(size: 13, weight: .semibold))
+                            .themeFont(13, .semibold)
                             .monospacedDigit()
-                            .frame(width: 38, alignment: .trailing)
+                            .fixedSize()
+                            .frame(width: 40, alignment: .trailing)
                     }
                 }
             }
             if let resets = store.usages[provider]?.freeResets {
-                Row(symbol: "ticket.fill", title: "Resets gratis", detail: expiration(of: resets)) {
+                Row(symbol: .resets, title: "Resets gratis", detail: expiration(of: resets)) {
                     Text(resets.available == 0 ? "Ninguno" : "\(resets.available)")
-                        .font(.system(size: 13, weight: resets.available == 0 ? .regular : .semibold))
+                        .themeFont(13, resets.available == 0 ? .regular : .semibold)
                         .foregroundStyle(resets.available == 0 ? .secondary : .primary)
                 }
             }
@@ -141,14 +166,14 @@ private struct ProviderSection: View {
         return "\(resets.available == 1 ? "Vence" : "El próximo vence") \(Copy.day(date))"
     }
 
-    private func symbol(for limit: UsageLimit) -> String {
-        if !limit.isGeneral { return "sparkles" }
-        return (limit.window ?? 0) < 86400 ? "clock" : "calendar"
+    private func symbol(for limit: UsageLimit) -> RowSymbol {
+        if !limit.isGeneral { return .model }
+        return (limit.window ?? 0) < 86400 ? .hours : .days
     }
 }
 
 private struct Row<Accessory: View>: View {
-    let symbol: String
+    let symbol: RowSymbol
     var tint: Color?
     let title: String
     let detail: String?
@@ -156,17 +181,10 @@ private struct Row<Accessory: View>: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(tint == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
-                .frame(width: 26, height: 26)
-                .background(
-                    tint.map { AnyShapeStyle($0.gradient) } ?? AnyShapeStyle(.primary.opacity(0.09)),
-                    in: .rect(cornerRadius: 7)
-                )
+            RowIcon(symbol: symbol, tint: tint)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.system(size: 13, weight: .medium))
-                if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary) }
+                Text(title).themeFont(13, .medium)
+                if let detail { Text(detail).themeFont(11).foregroundStyle(.secondary) }
             }
             .lineLimit(1)
             Spacer(minLength: 4)
@@ -175,22 +193,4 @@ private struct Row<Accessory: View>: View {
         .frame(height: 40)
         .accessibilityElement(children: .combine)
     }
-}
-
-private struct QuotaBar: View {
-    let quota: Double
-    let tint: Color
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(.primary.opacity(0.11))
-            Capsule().fill(tint).frame(width: 64 * quota)
-        }
-        .frame(width: 64, height: 4)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct Hairline: View {
-    var body: some View { Rectangle().fill(.primary.opacity(0.09)).frame(height: 1) }
 }

@@ -31,31 +31,32 @@ enum MenuBarIcon {
     private static func draw(
         _ silhouette: Path, in rect: CGRect, level: Double, isAwake: Bool, context: CGContext
     ) {
-        let bounds = silhouette.boundingRect
-        let scale = rect.width / max(bounds.width, bounds.height)
+        let drawn = silhouette.boundingRect
+        let scale = rect.width / max(drawn.width, drawn.height)
         let body = silhouette
-            .offsetBy(dx: -bounds.midX, dy: -bounds.midY)
+            .offsetBy(dx: -drawn.midX, dy: -drawn.midY)
             .applying(CGAffineTransform(scaleX: scale, y: scale))
             .offsetBy(dx: rect.midX, dy: rect.midY).cgPath
+        let bounds = body.boundingBoxOfPath
         context.saveGState()
         context.addPath(body)
         context.clip()
         context.setFillColor(NSColor.black.withAlphaComponent(0.3).cgColor)
         context.fill(rect)
         context.setFillColor(NSColor.black.cgColor)
-        let filled = body.boundingBoxOfPath.height * level
-        context.fill(CGRect(x: rect.minX, y: body.boundingBoxOfPath.maxY - filled, width: rect.width, height: filled))
+        let filled = bounds.height * level
+        context.fill(CGRect(x: rect.minX, y: bounds.maxY - filled, width: rect.width, height: filled))
         context.restoreGState()
 
         // Eyes are cut out of the liquid, or drawn solid when the liquid doesn't reach them.
         context.saveGState()
         context.setBlendMode(level > 0.5 ? .destinationOut : .normal)
         for x in [0.33, 0.67] {
-            let center = CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * 0.48)
+            let center = CGPoint(x: rect.minX + rect.width * x, y: bounds.midY)
             if isAwake {
                 context.fillEllipse(in: CGRect(x: center.x - 1.25, y: center.y - 1.75, width: 2.5, height: 3.5))
             } else {
-                context.fill(CGRect(x: center.x - 1.5, y: center.y - 0.5, width: 3, height: 1))
+                context.fill(CGRect(x: center.x - 1.5, y: center.y.rounded(.down), width: 3, height: 1))
             }
         }
         context.restoreGState()
