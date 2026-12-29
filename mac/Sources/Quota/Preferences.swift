@@ -23,6 +23,8 @@ enum Preferences {
         defaults.object(forKey: alertKey(kind)) as? Bool ?? true
     }
 
+    static func toggle(_ kind: QuotaAlert.Kind) { defaults.set(!sends(kind), forKey: alertKey(kind)) }
+
     static var didSetOpenAtLogin: Bool {
         get { defaults.bool(forKey: "didSetOpenAtLogin") }
         set { defaults.set(newValue, forKey: "didSetOpenAtLogin") }

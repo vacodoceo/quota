@@ -35,24 +35,81 @@ struct ActionBar: View {
     }
 }
 
+private enum MenuItem: Hashable {
+    case buddy(BuddyChoice), pets, alert(QuotaAlert.Kind), openAtLogin, quit
+
+    static let buddies = BuddyStyle.allCases.map { MenuItem.buddy(BuddyChoice($0)) } + [.buddy(.daily)]
+    static let buddyColumns = 3
+
+    /// As they are laid out, for the arrow keys.
+    static let rows: [[MenuItem]] = stride(from: 0, to: buddies.count, by: buddyColumns).map {
+        Array(buddies[$0..<min($0 + buddyColumns, buddies.count)])
+    } + [[.pets], QuotaAlert.Kind.allCases.map(MenuItem.alert), [.openAtLogin], [.quit]]
+}
+
+/// The item under the pointer or the arrow keys, whichever moved last.
+private struct MenuCursor {
+    private(set) var item: MenuItem
+    /// Survives rows with a single item, so going down and back up returns to the same place.
+    private var column = 0
+
+    init(_ item: MenuItem) {
+        self.item = item
+        point(at: item)
+    }
+
+    mutating func point(at item: MenuItem) {
+        self.item = item
+        if let row = MenuItem.rows.first(where: { $0.contains(item) }), row.count > 1 { column = row.firstIndex(of: item)! }
+    }
+
+    mutating func move(rows: Int = 0, columns: Int = 0) {
+        let all = MenuItem.rows
+        let row = all.firstIndex { $0.contains(item) }!
+        if columns != 0 {
+            let next = all[row].firstIndex(of: item)! + columns
+            if all[row].indices.contains(next) { point(at: all[row][next]) }
+        } else {
+            let target = all[(row + rows + all.count) % all.count]
+            item = target[min(column, target.count - 1)]
+        }
+    }
+}
+
 struct ActionsMenu: View {
     @Binding var isPresented: Bool
     @Environment(\.theme) private var theme
 
+    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     @AppStorage(Preferences.showsPetsKey) private var showsPets = false
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var cursor = MenuCursor(MenuItem.buddies[0])
 
     var body: some View {
         VStack(spacing: 0) {
-            BuddyPicker()
-            Hairline().padding(.vertical, 5)
-            ActionRow(title: "Mascotas en la pantalla", symbol: "pin", isOn: showsPets) { showsPets.toggle() }
-            AlertsRow()
-            ActionRow(title: "Abrir al iniciar sesión", symbol: "power", isOn: opensAtLogin) {
-                try? opensAtLogin ? SMAppService.mainApp.unregister() : SMAppService.mainApp.register()
-                opensAtLogin = SMAppService.mainApp.status == .enabled
+            LazyVGrid(columns: Array(repeating: GridItem(spacing: 4), count: MenuItem.buddyColumns), spacing: 4) {
+                ForEach(BuddyStyle.allCases) { style in
+                    item(.buddy(BuddyChoice(style))) { BuddyOption(style: style, isSelected: buddy == BuddyChoice(style), isHighlighted: $0) }
+                }
+                item(.buddy(.daily)) { BuddyOption(style: nil, isSelected: buddy == .daily, isHighlighted: $0) }
+                    .help("Cambia todos los días")
             }
-            ActionRow(title: "Salir de Quota", symbol: "xmark.circle", key: "Q") { NSApp.terminate(nil) }
+            Hairline().padding(.vertical, 5)
+            item(.pets) { ActionRow(title: "Mascotas en la pantalla", symbol: "pin", isOn: showsPets, isHighlighted: $0) }
+            HStack(spacing: 4) {
+                CenteredSymbol(name: "bell", size: 12.5, weight: .regular, color: theme.ink.opacity(0.6))
+                    .frame(width: 18, height: 18)
+                    .padding(.trailing, 3)
+                Text("Avisar").themeFont(12.5)
+                Spacer(minLength: 0)
+                ForEach(QuotaAlert.Kind.allCases) { kind in
+                    item(.alert(kind)) { AlertToggle(kind: kind, isHighlighted: $0) }
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 32)
+            item(.openAtLogin) { ActionRow(title: "Abrir al iniciar sesión", symbol: "power", isOn: opensAtLogin, isHighlighted: $0) }
+            item(.quit) { ActionRow(title: "Salir de Quota", symbol: "xmark.circle", key: "Q", isHighlighted: $0) }
                 .keyboardShortcut("q")
         }
         .padding(5)
@@ -63,36 +120,51 @@ struct ActionsMenu: View {
                 .shadow(color: .black.opacity(0.3), radius: 14, y: 5)
                 .overlay { shape.stroke(theme.ink.opacity(theme.outline > 1 ? 0.85 : 0.14), lineWidth: theme.outline) }
         }
-        .onExitCommand { isPresented = false }
+        .background { MenuKeyReader(onKey: press) }
+        .onAppear { cursor.point(at: .buddy(buddy)) }
     }
-}
 
-/// Which quota changes send a notification.
-private struct AlertsRow: View {
-    @Environment(\.theme) private var theme
+    private func item(_ item: MenuItem, @ViewBuilder label: (Bool) -> some View) -> some View {
+        Button { choose(item) } label: { label(cursor.item == item).contentShape(.rect) }
+            .buttonStyle(.plain)
+            .onHover { if $0 { cursor.point(at: item) } }
+    }
 
-    var body: some View {
-        HStack(spacing: 4) {
-            CenteredSymbol(name: "bell", size: 12.5, weight: .regular, color: theme.ink.opacity(0.6))
-                .frame(width: 18, height: 18)
-                .padding(.trailing, 3)
-            Text("Avisar").themeFont(12.5)
-            Spacer(minLength: 0)
-            ForEach(QuotaAlert.Kind.allCases) { AlertToggle(kind: $0) }
+    private func press(_ key: MenuKey) {
+        switch key {
+        case .up: cursor.move(rows: -1)
+        case .down: cursor.move(rows: 1)
+        case .left: cursor.move(columns: -1)
+        case .right: cursor.move(columns: 1)
+        case .choose: choose(cursor.item)
+        case .close: isPresented = false
         }
-        .padding(.horizontal, 8)
-        .frame(height: 32)
+    }
+
+    private func choose(_ item: MenuItem) {
+        switch item {
+        case .buddy(let choice): buddy = choice
+        case .pets: showsPets.toggle()
+        case .alert(let kind): Preferences.toggle(kind)
+        case .openAtLogin:
+            try? opensAtLogin ? SMAppService.mainApp.unregister() : SMAppService.mainApp.register()
+            opensAtLogin = SMAppService.mainApp.status == .enabled
+        case .quit: NSApp.terminate(nil)
+        }
     }
 }
 
+/// Turns one kind of notification on or off.
 private struct AlertToggle: View {
     let kind: QuotaAlert.Kind
+    let isHighlighted: Bool
 
     @AppStorage private var isOn: Bool
     @Environment(\.theme) private var theme
 
-    init(kind: QuotaAlert.Kind) {
+    init(kind: QuotaAlert.Kind, isHighlighted: Bool) {
         self.kind = kind
+        self.isHighlighted = isHighlighted
         _isOn = AppStorage(wrappedValue: true, Preferences.alertKey(kind))
     }
 
@@ -102,74 +174,59 @@ private struct AlertToggle: View {
         case .exhausted: ("0%", "Avisar cuando se acabe")
         case .renewed: ("Al renovar", "Avisar cuando se renueve")
         }
-        Button { isOn.toggle() } label: {
-            Text(title)
-                .themeFont(11, .medium)
-                .fixedSize()
-                .foregroundStyle(isOn ? theme.surface : theme.ink.opacity(0.55))
-                .padding(.horizontal, 7)
-                .frame(height: 21)
-                .background(theme.ink.opacity(isOn ? 0.85 : 0.08), in: theme.shape(5))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        Text(title)
+            .themeFont(11, .medium)
+            .fixedSize()
+            .foregroundStyle(isOn ? theme.surface : theme.ink.opacity(0.55))
+            .padding(.horizontal, 7)
+            .frame(height: 21)
+            .background(theme.ink.opacity(isOn ? 0.85 : 0.08), in: theme.shape(5))
+            .overlay {
+                if isHighlighted { theme.shape(7).stroke(theme.ink.opacity(0.6), lineWidth: 1.5).padding(-2.5) }
+            }
+            .help(help)
+            .accessibilityLabel(help)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-private struct BuddyPicker: View {
-    @Environment(\.theme) private var theme
-    @AppStorage(Preferences.buddyKey) private var choice = BuddyChoice(.minimal)
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(spacing: 4), count: 3), spacing: 4) {
-            ForEach(BuddyStyle.allCases) { style in
-                BuddyOption(title: Copy.name(of: style), isSelected: choice == BuddyChoice(style)) {
-                    choice = BuddyChoice(style)
-                } preview: {
-                    HStack(spacing: 4) {
-                        ForEach(Provider.allCases) { provider in
-                            BuddyView(style: style, provider: provider, remainingPercent: 70).frame(width: 30, height: 30)
-                        }
-                    }
-                    .environment(\.isStill, true)
-                }
-            }
-            BuddyOption(title: "Al azar", isSelected: choice == .daily) { choice = .daily } preview: {
-                CenteredSymbol(name: "dice", size: 20, weight: .regular, color: theme.ink.opacity(0.6))
-            }
-            .help("Cambia todos los días")
-        }
-    }
-}
-
-private struct BuddyOption<Preview: View>: View {
-    let title: String
+private struct BuddyOption: View {
+    /// `nil` is a different one each day.
+    let style: BuddyStyle?
     let isSelected: Bool
-    let action: () -> Void
-    @ViewBuilder let preview: Preview
+    let isHighlighted: Bool
 
     @Environment(\.theme) private var theme
-    @State private var isHovered = false
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 5) {
-                preview.frame(height: 34).allowsHitTesting(false)
-                Text(title).themeFont(11, isSelected ? .semibold : .regular)
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 64)
-            .background(.primary.opacity(isSelected ? 0.11 : isHovered ? 0.06 : 0), in: theme.shape(7))
-            .contentShape(.rect)
+        let title = style.map(Copy.name) ?? "Al azar"
+        VStack(spacing: 5) {
+            preview.frame(height: 34).allowsHitTesting(false)
+            Text(title).themeFont(11, isSelected ? .semibold : .regular)
+                .foregroundStyle(isSelected ? .primary : .secondary)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .frame(maxWidth: .infinity)
+        .frame(height: 64)
+        .background(.primary.opacity(isSelected ? 0.11 : isHighlighted ? 0.06 : 0), in: theme.shape(7))
+        .overlay {
+            if isHighlighted { theme.shape(7).stroke(theme.ink.opacity(0.6), lineWidth: 1.5).padding(0.75) }
+        }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var preview: some View {
+        if let style {
+            HStack(spacing: 4) {
+                ForEach(Provider.allCases) { provider in
+                    BuddyView(style: style, provider: provider, remainingPercent: 70).frame(width: 30, height: 30)
+                }
+            }
+            .environment(\.isStill, true)
+        } else {
+            CenteredSymbol(name: "dice", size: 20, weight: .regular, color: theme.ink.opacity(0.6))
+        }
     }
 }
 
@@ -178,31 +235,25 @@ private struct ActionRow: View {
     let symbol: String
     var isOn: Bool?
     var key: String?
-    let action: () -> Void
+    let isHighlighted: Bool
 
     @Environment(\.theme) private var theme
-    @State private var isHovered = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                CenteredSymbol(name: symbol, size: 12.5, weight: .regular, color: theme.ink.opacity(0.6)).frame(width: 18, height: 18)
-                Text(title)
-                Spacer()
-                if isOn == true { CenteredSymbol(name: "checkmark", size: 10, weight: .semibold, color: theme.ink).frame(width: 14, height: 14) }
-                if let key {
-                    Keycap("⌘")
-                    Keycap(key)
-                }
+        HStack(spacing: 8) {
+            CenteredSymbol(name: symbol, size: 12.5, weight: .regular, color: theme.ink.opacity(0.6)).frame(width: 18, height: 18)
+            Text(title)
+            Spacer()
+            if isOn == true { CenteredSymbol(name: "checkmark", size: 10, weight: .semibold, color: theme.ink).frame(width: 14, height: 14) }
+            if let key {
+                Keycap("⌘")
+                Keycap(key)
             }
-            .themeFont(12.5)
-            .padding(.horizontal, 8)
-            .frame(height: 32)
-            .background(.primary.opacity(isHovered ? 0.09 : 0), in: theme.shape(7))
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .themeFont(12.5)
+        .padding(.horizontal, 8)
+        .frame(height: 32)
+        .background(.primary.opacity(isHighlighted ? 0.11 : 0), in: theme.shape(7))
         .accessibilityAddTraits(isOn == true ? .isSelected : [])
     }
 }
