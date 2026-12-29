@@ -28,7 +28,7 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public struct UsageLimit: Equatable, Identifiable, Sendable {
+public struct UsageLimit: Codable, Equatable, Identifiable, Sendable {
     public let label: String
     /// Applies to the whole subscription, not to a single model.
     public let isGeneral: Bool
@@ -55,7 +55,7 @@ public struct UsageLimit: Equatable, Identifiable, Sendable {
     }
 }
 
-public struct FreeResets: Equatable, Sendable {
+public struct FreeResets: Codable, Equatable, Sendable {
     public let available: Int
     public let nextExpiresAt: Date?
 
@@ -65,7 +65,7 @@ public struct FreeResets: Equatable, Sendable {
     }
 }
 
-public struct Usage: Equatable, Sendable {
+public struct Usage: Codable, Equatable, Sendable {
     public let limits: [UsageLimit]
     /// `nil` when the provider doesn't report them.
     public let freeResets: FreeResets?

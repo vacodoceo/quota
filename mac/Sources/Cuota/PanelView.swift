@@ -7,73 +7,50 @@ struct PanelView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 14) {
-                HeadlineView(suggestion: store.suggestion, isLoading: store.updatedAt == nil, now: context.date)
-                ForEach(Provider.allCases) { provider in
-                    ProviderCard(
-                        provider: provider,
-                        usage: store.usages[provider],
-                        error: store.errors[provider],
-                        isSuggested: store.suggestion?.provider == provider,
-                        now: context.date
-                    )
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                headline(now: context.date)
+                ForEach(Provider.allCases) { ProviderCard(provider: $0, store: store, now: context.date) }
                 FooterView(store: store)
             }
             .padding(16)
         }
-        .frame(width: 320)
-        .task { await store.refreshIfStale() }
+        .frame(width: 340)
+        .fontDesign(.rounded)
     }
-}
 
-private struct HeadlineView: View {
-    let suggestion: Suggestion?
-    let isLoading: Bool
-    let now: Date
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 22, weight: .bold, design: .rounded))
-            Text(detail)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private func headline(now: Date) -> some View {
+        let (title, detail) = Copy.headline(for: store, now: now)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 26, weight: .heavy))
+            Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private var title: String {
-        if let suggestion { return "Usa \(suggestion.provider.name) primero" }
-        return isLoading ? "Leyendo tu uso…" : "Sin cuota a mano"
-    }
-
-    private var detail: String {
-        if let suggestion {
-            let percent = Int(suggestion.remainingPercent.rounded())
-            return "Te queda \(percent)% y se renueva en \(Countdown.text(until: suggestion.resetsAt, from: now))."
-        }
-        return isLoading ? "Son unos segundos." : "No queda cuota disponible o no se pudo leer."
+        .padding(.bottom, 2)
     }
 }
 
 private struct ProviderCard: View {
     let provider: Provider
-    let usage: Usage?
-    let error: String?
-    let isSuggested: Bool
+    let store: UsageStore
     let now: Date
 
     var body: some View {
+        let usage = store.usages[provider]
+        let remaining = usage?.tightestLimit?.remainingPercent
+
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 7) {
-                Circle().fill(provider.tint).frame(width: 9, height: 9)
-                Text(provider.name).font(.system(.headline, design: .rounded))
+            HStack(spacing: 12) {
+                BuddyView(provider: provider, remainingPercent: remaining).frame(width: 60, height: 60)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(provider.name).font(.title3.weight(.bold))
+                    Text(Copy.mood(Mood(remainingPercent: remaining))).font(.callout).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Link(destination: provider.usagePage) { Image(systemName: "arrow.up.right") }
+                Link(destination: provider.usagePage) { Image(systemName: "arrow.up.right").fontWeight(.semibold) }
                     .foregroundStyle(.secondary)
                     .help("Abrir la página de uso")
+                    .accessibilityLabel("Abrir la página de uso de \(provider.name)")
             }
-            if let error {
+            if let error = store.errors[provider] {
                 Text(LocalizedStringKey(error))
                     .font(.caption)
                     .foregroundStyle(.red)
@@ -81,26 +58,65 @@ private struct ProviderCard: View {
             }
             if let usage {
                 ForEach(usage.limits) { LimitRow(limit: $0, tint: provider.tint, now: now) }
-                if let resets = usage.freeResets, resets.available > 0 {
-                    Label(freeResetsText(resets), systemImage: "gift.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(provider.tint)
-                }
+                if let resets = usage.freeResets { FreeResetsRow(resets: resets, tint: provider.tint, now: now) }
             }
+            if provider == .claude { claudeResets }
         }
-        .padding(13)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            isSuggested ? AnyShapeStyle(provider.tint.opacity(0.13)) : AnyShapeStyle(.quaternary.opacity(0.5)),
-            in: .rect(cornerRadius: 14)
-        )
+        .background(provider.tint.opacity(isSuggested ? 0.18 : 0.07), in: .rect(cornerRadius: 20))
+        .overlay {
+            if isSuggested { RoundedRectangle(cornerRadius: 20).strokeBorder(provider.tint, lineWidth: 2) }
+        }
     }
 
-    private func freeResetsText(_ resets: FreeResets) -> String {
-        let isSingle = resets.available == 1
-        let count = isSingle ? "1 reset gratis" : "\(resets.available) resets gratis"
-        guard let expiration = resets.nextExpiresAt else { return count }
-        return "\(count) · \(isSingle ? "" : "el próximo ")vence en \(Countdown.text(until: expiration, from: now))"
+    private var isSuggested: Bool { store.suggestion?.provider == provider }
+
+    @ViewBuilder private var claudeResets: some View {
+        switch store.claudeResets {
+        case .known(let resets):
+            FreeResetsRow(resets: resets, tint: provider.tint, now: now)
+        case .unread, .asking:
+            note("Buscando resets gratis. macOS puede pedirte permiso.")
+        case .failed(let reason):
+            note("Resets gratis: \(reason)")
+        case .off:
+            HStack {
+                note("Resets gratis apagados")
+                Spacer()
+                Button("Prender") { store.readsClaudeResets = true }.controlSize(.small)
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(LocalizedStringKey(text))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct FreeResetsRow: View {
+    let resets: FreeResets
+    let tint: Color
+    let now: Date
+
+    var body: some View {
+        if resets.available > 0 {
+            HStack(spacing: 7) {
+                HStack(spacing: -5) {
+                    ForEach(0..<min(resets.available, 4), id: \.self) { index in
+                        Image(systemName: "ticket.fill").rotationEffect(.degrees(index.isMultiple(of: 2) ? -14 : 8))
+                    }
+                }
+                Text(Copy.freeResets(resets, now: now))
+            }
+            .font(.caption.weight(.bold))
+            .foregroundStyle(tint)
+        } else {
+            Label(Copy.freeResets(resets, now: now), systemImage: "ticket").font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -110,28 +126,20 @@ private struct LimitRow: View {
     let now: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
-                Text(limit.label).font(.callout)
+                Text(limit.label).font(.callout.weight(.medium))
                 Spacer()
-                Text("\(Int(limit.remainingPercent.rounded()))%")
-                    .font(.system(.title3, design: .rounded, weight: .semibold))
-                    .monospacedDigit()
+                Text(Copy.percent(limit.remainingPercent)).font(.title3.weight(.bold)).monospacedDigit()
             }
             QuotaBar(
                 quota: limit.remainingPercent / 100,
                 time: limit.remainingTimeFraction(at: now),
-                tint: limit.remainingPercent <= 10 ? .red : tint
+                tint: limit.remainingPercent <= 20 ? .red : tint
             )
-            Text(resetText).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(Copy.renewal(of: limit, now: now)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private var resetText: String {
-        guard let resetsAt = limit.resetsAt else { return "Sin fecha de renovación" }
-        guard resetsAt > now else { return "Ya se renovó" }
-        return "Se renueva en \(Countdown.text(until: resetsAt, from: now)) · \(Countdown.moment(resetsAt))"
     }
 }
 
@@ -144,38 +152,41 @@ private struct QuotaBar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary).frame(height: 6)
-                Capsule().fill(tint).frame(width: geometry.size.width * quota, height: 6)
+                Capsule().fill(.quaternary).frame(height: 8)
+                Capsule().fill(tint).frame(width: geometry.size.width * quota, height: 8)
                 if let time {
                     Capsule()
                         .fill(.primary)
-                        .frame(width: 2)
-                        .offset(x: geometry.size.width * time - 1)
+                        .frame(width: 3)
+                        .offset(x: geometry.size.width * time - 1.5)
                 }
             }
         }
-        .frame(height: 12)
+        .frame(height: 14)
         .help("La marca es el tiempo que queda. Si la barra la pasa, te sobra cuota.")
     }
 }
 
 private struct FooterView: View {
-    let store: UsageStore
+    @Bindable var store: UsageStore
+    @State private var sendsAlerts = Preferences.sendsAlerts
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         HStack {
             if let updatedAt = store.updatedAt {
-                Text("Actualizado \(Countdown.time(updatedAt))").font(.caption).foregroundStyle(.secondary)
+                Text("Actualizado \(Copy.time(updatedAt))").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if store.isRefreshing {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Actualizar", systemImage: "arrow.clockwise") { Task { await store.refresh() } }
+                Button("Actualizar", systemImage: "arrow.clockwise") { Task { await store.refreshAll() } }
                     .keyboardShortcut("r")
             }
             Menu {
+                Toggle("Avisarme de la cuota", isOn: $sendsAlerts)
+                Toggle("Ver resets gratis de Claude", isOn: $store.readsClaudeResets)
                 Toggle("Abrir al iniciar sesión", isOn: $opensAtLogin)
                 Divider()
                 Button("Salir de Cuota") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -184,49 +195,15 @@ private struct FooterView: View {
             }
             .menuIndicator(.hidden)
             .fixedSize()
+            .accessibilityLabel("Opciones")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .menuStyle(.borderlessButton)
+        .onChange(of: sendsAlerts) { _, enabled in Preferences.sendsAlerts = enabled }
         .onChange(of: opensAtLogin) { _, enabled in
             try? enabled ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
             opensAtLogin = SMAppService.mainApp.status == .enabled
-        }
-    }
-}
-
-private enum Countdown {
-    private static let locale = Locale(identifier: "es_CL")
-
-    static func text(until date: Date, from now: Date) -> String {
-        let minutes = max(0, Int((date.timeIntervalSince(now) / 60).rounded()))
-        let (days, hours) = (minutes / 1440, minutes % 1440 / 60)
-        if days > 0 { return "\(days) d \(hours) h" }
-        if hours > 0 { return "\(hours) h \(minutes % 60) min" }
-        return "\(minutes) min"
-    }
-
-    static func moment(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "hoy \(time(date))" }
-        if Calendar.current.isDateInTomorrow(date) { return "mañana \(time(date))" }
-        return "\(format(date, "EEE d MMM")) \(time(date))"
-    }
-
-    static func time(_ date: Date) -> String { format(date, "HH:mm") }
-
-    private static func format(_ date: Date, _ pattern: String) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
-    }
-}
-
-private extension Provider {
-    var tint: Color {
-        switch self {
-        case .chatGPT: Color(red: 0.06, green: 0.64, blue: 0.50)
-        case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
         }
     }
 }

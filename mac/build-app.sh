@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/Cuota.app with an ad hoc signature, valid only for this Mac.
+# Builds build/Cuota.app, signed for this Mac only.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -26,5 +26,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --sign - "$APP"
+# A development certificate keeps macOS permissions between builds; an ad hoc signature loses them.
+IDENTITY=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
+codesign --force --sign "${IDENTITY:--}" "$APP"
 echo "Lista: $PWD/$APP"
