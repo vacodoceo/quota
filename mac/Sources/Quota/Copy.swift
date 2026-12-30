@@ -14,7 +14,7 @@ enum Copy {
         }
         let deadline = limit.resetsAt.flatMap { date -> String? in
             guard date > now else { return nil }
-            return Calendar.current.isDateInToday(date) ? "las \(time(date))" : day(date)
+            return Calendar.current.isDateInToday(date) ? "las \(time(date))" : day(date, isShort: true)
         }
         if limit.remainingPercent <= 5 { return deadline.map { "Sin cuota hasta \($0)" } ?? "Sin cuota" }
         if let suggestion { return "Aprovecha el \(percent(suggestion.remainingPercent)) que te queda" }
@@ -33,7 +33,7 @@ enum Copy {
         return date > now ? "Se renueva \(moment(date))" : "Ya se renovó"
     }
 
-    static func shortRenewal(on date: Date) -> String { "Se renueva \(day(date))" }
+    static func shortRenewal(on date: Date) -> String { "Se renueva \(day(date, isShort: true))" }
 
     static func notification(
         for alert: QuotaAlert, usages: [Provider: Usage], now: Date
@@ -71,10 +71,10 @@ enum Copy {
 
     static func time(_ date: Date) -> String { format(date, "HH:mm") }
 
-    static func day(_ date: Date) -> String {
+    static func day(_ date: Date, isShort: Bool = false) -> String {
         if Calendar.current.isDateInToday(date) { return "hoy" }
         if Calendar.current.isDateInTomorrow(date) { return "mañana" }
-        return format(date, isThisWeek(date) ? "'el' EEEE" : "'el' d 'de' MMMM")
+        return format(date, isThisWeek(date) ? "'el' EEEE" : isShort ? "'el' d MMM" : "'el' d 'de' MMMM")
     }
 
     private static func moment(_ date: Date) -> String {

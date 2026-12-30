@@ -62,7 +62,7 @@ private struct ProviderTile: View {
         let suggestion = store.suggestion.flatMap { $0.provider == provider ? $0 : nil }
         let isAlone = store.providers.count == 1
 
-        Link(destination: provider.usagePage) {
+        Button(action: provider.openApp) {
             VStack(alignment: .leading, spacing: 8) {
                 BuddyView(
                     style: theme.style, provider: provider, remainingPercent: usage?.keyLimit?.remainingPercent
@@ -96,7 +96,8 @@ private struct ProviderTile: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("Abrir la página de uso de \(provider.name)")
+        .help("Abrir \(provider.name)")
+        .contextMenu { Link("Ver página de uso", destination: provider.usagePage) }
     }
 }
 

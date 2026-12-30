@@ -53,7 +53,10 @@ final class Pets {
         handle.onHover = { [weak self] in self?.hover($0) }
         handle.onDrag = { [weak self] in self?.hideBubble() }
         handle.onDrop = { [weak self] in self?.drop() }
-        handle.onClick = { [weak self] in self?.openApp(of: $0) }
+        handle.onClick = { [weak self] provider in
+            self?.hideBubble()
+            provider.openApp()
+        }
         handle.onOpenPanel = { [weak self] in self?.openPanel(from: $0) }
         window.contentView = handle
         self.window = window
@@ -119,17 +122,6 @@ final class Pets {
         bubble = nil
     }
 
-    /// Opens the desktop app or, without it, the web.
-    private func openApp(of provider: Provider) {
-        hideBubble()
-        let workspace = NSWorkspace.shared
-        if let app = provider.desktopApps.lazy.compactMap({ workspace.urlForApplication(withBundleIdentifier: $0) }).first {
-            workspace.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
-        } else {
-            workspace.open(provider.homePage)
-        }
-    }
-
     private func openPanel(from view: NSView) {
         hideBubble()
         if let popover, popover.isShown { return popover.close() }
@@ -143,7 +135,7 @@ final class Pets {
     }
 
     /// Floats over full-screen apps too, and never takes the focus.
-    private static func overlay(_ view: some View) -> NSPanel {
+    static func overlay(_ view: some View) -> NSPanel {
         let host = NSHostingView(rootView: view)
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: host.fittingSize),
