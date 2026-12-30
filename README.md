@@ -184,4 +184,6 @@ Los tests de la app corren con `swift test` dentro de `mac`, y los del dashboard
 
 Para publicar una versión, sube `VERSION` y `BUILD_NUMBER` en `mac/build-app.sh`, corre `./mac/build-app.sh --zip` y agrega `Quota.zip` y `appcast.xml` a un release `v<versión>`. Las apps instaladas se enteran por `appcast.xml`. La llave que firma está en el llavero de quien publica.
 
+Quota no envía datos de uso. [Las métricas](https://github.com/vacodoceo/quota/tree/metrics) salen de los contadores de descargas de GitHub, que se leen una vez al día.
+
 Está inspirada en [CodexBar](https://github.com/steipete/CodexBar), de Peter Steinberger, pero no usa su código.
