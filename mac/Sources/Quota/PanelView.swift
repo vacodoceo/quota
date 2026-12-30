@@ -122,7 +122,7 @@ private struct ProviderSection: View {
             switch store.problems[provider] {
             case .missingTool:
                 Link(destination: provider.installPage) {
-                    Row(symbol: .install, tint: provider.tint, title: "Instala \(provider.toolName)", detail: "Quota lee tu cuota desde ahí") {
+                    Row(symbol: .install, provider: provider, title: "Instala \(provider.toolName)", detail: "Quota lee tu cuota desde ahí") {
                         CenteredSymbol(name: "arrow.up.right", size: 11, color: theme.ink.opacity(0.5)).frame(width: 16, height: 16)
                     }
                     .contentShape(.rect)
@@ -151,7 +151,7 @@ private struct ProviderSection: View {
             }
             if let usage = store.usages[provider] {
                 ForEach(usage.limits) { limit in
-                    Row(symbol: symbol(for: limit), tint: provider.tint, title: limit.label,
+                    Row(symbol: symbol(for: limit), provider: provider, title: limit.label,
                         detail: Copy.renewal(on: limit.resetsAt, now: now)) {
                         QuotaBar(
                             quota: limit.remainingPercent / 100,
@@ -166,7 +166,7 @@ private struct ProviderSection: View {
                 }
             }
             if let resets = store.usages[provider]?.freeResets {
-                Row(symbol: .resets, title: "Resets gratis", detail: expiration(of: resets)) {
+                Row(symbol: .resets, provider: provider, title: "Resets gratis", detail: expiration(of: resets)) {
                     Text(resets.available == 0 ? "Ninguno" : "\(resets.available)")
                         .themeFont(13, resets.available == 0 ? .regular : .semibold)
                         .foregroundStyle(resets.available == 0 ? .secondary : .primary)
@@ -188,14 +188,14 @@ private struct ProviderSection: View {
 
 struct Row<Accessory: View>: View {
     let symbol: RowSymbol
-    var tint: Color?
+    var provider: Provider?
     let title: String
     let detail: String?
     @ViewBuilder let accessory: Accessory
 
     var body: some View {
         HStack(spacing: 9) {
-            RowIcon(symbol: symbol, tint: tint)
+            RowIcon(symbol: symbol, provider: provider)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).themeFont(13, .medium)
                 if let detail { Text(detail).themeFont(11).foregroundStyle(.secondary).minimumScaleFactor(0.8) }

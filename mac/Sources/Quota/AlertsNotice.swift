@@ -17,7 +17,7 @@ struct AlertsNotice: View {
             }
             VStack(spacing: 0) {
                 Hairline()
-                Row(symbol: .alerts, tint: nil, title: title, detail: detail) {
+                Row(symbol: .alerts, title: title, detail: detail) {
                     HStack(spacing: 6) {
                         if !notifier.isWaiting || notifier.permission == .blocked {
                             Button { notifier.askPermission() } label: {
