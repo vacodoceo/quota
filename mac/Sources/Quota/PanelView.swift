@@ -183,6 +183,13 @@ private struct ProviderSection: View {
                     }
                 }
             }
+            if let limit = store.usages[provider]?.keyLimit, !limit.isGeneral {
+                Text("\(provider.name) no informó un límite general para tu cuenta.")
+                    .themeFont(11)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
+            }
             if let resets = store.usages[provider]?.freeResets {
                 Row(symbol: .resets, provider: provider, title: "Resets gratis", detail: expiration(of: resets)) {
                     Text(resets.available == 0 ? "Ninguno" : "\(resets.available)")

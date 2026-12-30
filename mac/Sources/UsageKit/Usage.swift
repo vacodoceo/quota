@@ -58,7 +58,7 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         #!/bin/sh
         export PATH='\(path)'
         clear
-        if \(loginCommand); then printf '\\nListo. Abre Quota de nuevo para ver tu cuota.\\n'; fi
+        if \(loginCommand); then printf '\\nListo. Vuelve a Quota para ver tu cuota.\\n'; fi
 
         """
     }
@@ -149,9 +149,11 @@ public struct Usage: Codable, Equatable, Sendable {
         limits.filter(\.isGeneral).max { ($0.window ?? 0) < ($1.window ?? 0) }
     }
 
-    /// The limit that best sums up the subscription: the longest one, unless a shorter one is about to block it.
+    /// The limit that best sums up the subscription: the longest one, unless a shorter one is about to block it. Some
+    /// accounts only have limits for single models.
     public var keyLimit: UsageLimit? {
         tightestLimit.flatMap { $0.remainingPercent <= 20 ? $0 : longestLimit }
+            ?? limits.min { $0.remainingPercent < $1.remainingPercent }
     }
 }
 

@@ -13,6 +13,7 @@ enum Copy {
             case .failed: "No pude leerlo"
             }
         }
+        guard limit.isGeneral else { return "\(limit.label): \(percent(limit.remainingPercent))" }
         let deadline = limit.resetsAt.flatMap { date -> String? in
             guard date > now else { return nil }
             return Calendar.current.isDateInToday(date) ? "las \(time(date))" : day(date, isShort: true)

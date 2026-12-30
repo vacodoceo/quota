@@ -169,3 +169,15 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
         #expect(!error.localizedDescription.contains("http"))
     }
 }
+
+@Test func summarizesAccountsWithOnlyModelLimits() throws {
+    let text = """
+    You are currently using your subscription to power your Claude Code usage
+
+    Current week (Fable): 40% used · resets Jan 3, 2027 at 1pm (America/Santiago)
+    """
+    let usage = try ClaudeUsage.parse(text, now: now)
+    #expect(usage.keyLimit?.label == "Fable semanal")
+    #expect(usage.tightestLimit == nil)
+    #expect(Suggestion.best(in: [.claude: usage], now: now) == nil)
+}
