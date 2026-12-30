@@ -227,7 +227,7 @@ struct Chip: View {
     }
 }
 
-private struct BuddyOption: View {
+struct BuddyOption: View {
     /// `nil` is a different one each day.
     let style: BuddyStyle?
     let isSelected: Bool

@@ -31,6 +31,12 @@ enum Preferences {
         set { defaults.set(newValue, forKey: "didSetOpenAtLogin") }
     }
 
+    /// Only for new installs: whoever had Quota before already knows it. Survives restarts until it is closed.
+    static var needsWelcome: Bool {
+        get { defaults.object(forKey: "needsWelcome") as? Bool ?? !didSetOpenAtLogin }
+        set { defaults.set(newValue, forKey: "needsWelcome") }
+    }
+
     /// Survives restarts so a quota renewed while the app was closed still gets its alert.
     static var lastSeen: [String: Usage] {
         get { decode("lastSeen") ?? [:] }

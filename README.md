@@ -21,7 +21,7 @@ Abre la Terminal y pega esta línea, o pásasela a tu agente:
 curl -fsSL https://github.com/vacodoceo/quota/raw/main/install.sh | sh
 ```
 
-Descarga [la última versión](https://github.com/vacodoceo/quota/releases/latest), la deja en Aplicaciones y la abre. Después haz clic en los personajes de la barra de menú y aprieta **Activar** para recibir los avisos. Ese permiso lo tienes que dar tú.
+Descarga [la última versión](https://github.com/vacodoceo/quota/releases/latest), la deja en Aplicaciones y la abre. La primera vez te recibe una ventana para elegir tu estilo, las mascotas y los avisos. Después vive en la barra de menú.
 
 **Necesitas** macOS 14 o superior y [Claude Code](https://github.com/anthropics/claude-code) o [Codex](https://github.com/openai/codex) con la sesión de tu suscripción iniciada. Quota les pregunta el uso, sin pedirte claves ni leer tokens.
 
@@ -87,7 +87,7 @@ Cada 10 minutos. Si Claude responde que le preguntan muy seguido, Quota espera 2
 
 <br>
 
-La primera vez, el panel te ofrece activarlos: aprieta **Activar** y Quota te lleva al permiso de macOS. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
+Se activan en la bienvenida o después, en **Más**. macOS te va a pedir permiso. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
 
 </details>
 
@@ -96,7 +96,7 @@ La primera vez, el panel te ofrece activarlos: aprieta **Activar** y Quota te ll
 
 <br>
 
-Se prenden en el panel. Cerca de un borde se anclan. Al pasar el mouse muestran la cuota. Con un clic abren Claude o ChatGPT: la app de escritorio si la tienes, o la web. Con clic derecho puedes ver el panel de cuota o esconderlas.
+Se prenden en el panel. Cerca de un borde se anclan. Al pasar el mouse muestran la cuota. Con un clic abren Claude o ChatGPT: la app de escritorio si la tienes, o la web. Los personajes del panel hacen lo mismo. Con clic derecho puedes ver el panel de cuota o esconderlas.
 
 </details>
 

@@ -21,7 +21,7 @@ struct PetsRow: View {
     }
 }
 
-private struct Switch: View {
+struct Switch: View {
     let isOn: Bool
     @Environment(\.theme) private var theme
 

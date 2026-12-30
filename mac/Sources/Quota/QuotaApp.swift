@@ -8,6 +8,7 @@ struct QuotaApp: App {
     private let notifier: Notifier
     private let updater: Updater
     private let pets: Pets
+    private let welcome: Welcome
 
     init() {
         let store = UsageStore()
@@ -17,6 +18,8 @@ struct QuotaApp: App {
         notifier.start()
         store.startPolling()
         updater.start()
+        // Before opening at login, which is how it knows this is the first time.
+        Preferences.needsWelcome = Preferences.needsWelcome
         Self.openAtLoginByDefault()
 
         // The panel is the app's only window, and its view doesn't reliably reappear each time it opens.
@@ -33,6 +36,7 @@ struct QuotaApp: App {
         self.notifier = notifier
         self.updater = updater
         pets = Pets(store: store, notifier: notifier, updater: updater)
+        welcome = Welcome(notifier: notifier)
     }
 
     /// Only once, so turning it off in the menu sticks.

@@ -29,7 +29,7 @@ main() {
   rm -rf "$APPS/Quota.app"
   mv "$folder/Quota.app" "$APPS/"
   open "$APPS/Quota.app"
-  echo "Listo. Haz clic en los personajes de la barra de menú y aprieta Activar para recibir los avisos."
+  echo "Listo. Quota ya está abierta: vive en la barra de menú, arriba a la derecha."
 }
 
 main
