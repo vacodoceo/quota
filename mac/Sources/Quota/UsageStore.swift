@@ -90,12 +90,15 @@ final class UsageStore {
 
     func refreshIfStale() async {
         if let updatedAt, Date.now.timeIntervalSince(updatedAt) < Self.staleAfter {
-            // Whoever just fixed a problem comes back to see it gone.
-            let broken = problems.filter { $0.value != .busy }.keys
-            if !broken.isEmpty { await refresh(only: Set(broken)) }
-            return
+            return await refreshBroken()
         }
         await refresh()
+    }
+
+    /// Whoever just fixed a problem comes back to see it gone.
+    func refreshBroken() async {
+        let broken = problems.filter { $0.value != .busy }.keys
+        if !broken.isEmpty { await refresh(only: Set(broken)) }
     }
 
     /// `isForced` also asks the providers that wanted a pause.

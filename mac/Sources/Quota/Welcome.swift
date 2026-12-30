@@ -69,7 +69,7 @@ final class Welcome: NSObject, NSWindowDelegate {
     private func arrive(at step: WelcomeStep) {
         stopPointing()
         switch step {
-        case .style, .pets, .alerts: break
+        case .style, .accounts, .pets, .alerts: break
         case .home:
             point()
             // Opening the panel is what this step teaches.
@@ -136,7 +136,7 @@ final class Welcome: NSObject, NSWindowDelegate {
 }
 
 enum WelcomeStep: Int, CaseIterable {
-    case style, pets, alerts, home, done
+    case style, accounts, pets, alerts, home, done
 
     /// The last one is the reward, not a step.
     static let counted = allCases.dropLast()
@@ -172,6 +172,7 @@ struct WelcomeView: View {
 
     private var step: WelcomeStep { progress.step }
     private var style: BuddyStyle { buddy.style(on: .now) }
+    private var areAllConnected: Bool { Provider.allCases.allSatisfy { store.usages[$0] != nil && store.problems[$0] ?? .busy == .busy } }
 
     var body: some View {
         let theme = Theme(style: style, isDark: colorScheme == .dark)
@@ -195,11 +196,19 @@ struct WelcomeView: View {
         .environment(\.theme, theme)
         .animation(.snappy(duration: 0.25), value: step)
         .onChange(of: step, initial: true) { onStep(step) }
+        .task(id: step) {
+            // Notices by itself what gets installed or signed in meanwhile.
+            while step == .accounts, !Task.isCancelled {
+                await store.refreshBroken()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
     private var title: String {
         switch step {
         case .style: "Hola, esto es Quota"
+        case .accounts: areAllConnected ? "Tus cuentas están conectadas" : "Conecta tus cuentas"
         case .pets: "¿Quieres mascotas en la pantalla?"
         case .alerts: "¿Quieres que te avise?"
         case .home: "Quota vive aquí arriba"
@@ -212,6 +221,7 @@ struct WelcomeView: View {
         case .style where rolling != nil: "Eligiendo el de hoy…\nMañana te toca otro."
         case .style where buddy == .daily: "Hoy te tocó \(Copy.name(of: style)).\nMañana te toca otro."
         case .style: "Te muestra cuánto te queda en Claude y ChatGPT.\nElige el estilo que más te guste."
+        case .accounts: "Solo lee cuánto te queda y cuándo se renueva.\nNo ve tus chats ni tus claves."
         case .pets: "Flotan sobre tus apps y te muestran tu cuota.\nCon un clic abren Claude o ChatGPT."
         case .alerts: "Cuando te quede 20%, cuando se acabe\ny cuando se renueve."
         case .home: "Haz clic en los personajes de la barra de menú\npara ver tu cuota. Pruébalo ahora."
@@ -227,6 +237,15 @@ struct WelcomeView: View {
                     BuddyView(style: rolling ?? style, provider: provider, remainingPercent: step == .done ? 100 : provider == .claude ? 80 : 55)
                         .environment(\.isStill, rolling != nil)
                         .environment(\.isExcited, step == .done)
+                        .frame(width: 104, height: 104)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background { TileBackground(tint: provider.tint) }
+                }
+            }
+        case .accounts:
+            HStack(spacing: 12) {
+                ForEach(Provider.allCases) { provider in
+                    BuddyView(style: style, provider: provider, remainingPercent: store.usages[provider]?.keyLimit?.remainingPercent)
                         .frame(width: 104, height: 104)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background { TileBackground(tint: provider.tint) }
@@ -249,6 +268,14 @@ struct WelcomeView: View {
                         isPointed: style != nil && (rolling == nil ? isPicked : style == rolling)
                     ) { choose(choice(of: style)) }
                 }
+            }
+        case .accounts:
+            VStack(spacing: 8) {
+                ForEach(Provider.allCases) { AccountRow(provider: $0, store: store) }
+                Text("¿Usas solo una? Sigue con esa. La otra la puedes conectar después.")
+                    .themeFont(11).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 2)
+                    .opacity(areAllConnected ? 0 : 1)
+                    .accessibilityHidden(areAllConnected)
             }
         case .pets:
             Button(action: togglePets) {
@@ -375,6 +402,63 @@ private struct StyleButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+    }
+}
+
+/// Whether Quota can read a provider, and what to do when it can't.
+private struct AccountRow: View {
+    let provider: Provider
+    let store: UsageStore
+
+    var body: some View {
+        let usage = store.usages[provider]
+        let problem = store.problems[provider]
+        let isHidden = !store.providers.contains(provider) && problem != .missingTool
+        Row(symbol: problem == .missingTool ? .install : .signIn, provider: provider, title: provider.name, detail: detail(isHidden: isHidden)) {
+            HStack(spacing: 6) {
+                if isHidden {
+                    chip("Sí lo uso", isMain: false) { store.toggle(provider) }
+                } else {
+                    switch problem {
+                    case .missingTool:
+                        notUsed
+                        chip("Instalar") { NSWorkspace.shared.open(provider.installPage) }
+                    case .signedOut:
+                        notUsed
+                        chip("Conectar") { Task { await provider.signIn() } }
+                    case .failed: notUsed
+                    case .busy, nil:
+                        if let limit = usage?.keyLimit { Text(Copy.percent(limit.remainingPercent)).themeFont(13, .semibold).monospacedDigit() }
+                        if usage != nil { CenteredSymbol(name: "checkmark", size: 12, weight: .bold, color: provider.tint).frame(width: 14, height: 14) }
+                    }
+                }
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 3)
+        .card()
+    }
+
+    private func detail(isHidden: Bool) -> String {
+        if isHidden { return "No lo usas" }
+        return switch store.problems[provider] {
+        case .missingTool: "Falta \(provider.toolName)"
+        case .signedOut: "Falta iniciar sesión"
+        case .failed: "No pude leerlo. Reintentando…"
+        case .busy, nil: store.usages[provider] != nil ? "Conectado con \(provider.toolName)" : store.problems[provider] == nil ? "Revisando…" : "El dato llega en unos minutos"
+        }
+    }
+
+    /// The last one always stays, and a missing one already hides by itself.
+    @ViewBuilder private var notUsed: some View {
+        if store.providers.count > 1 { chip("No lo uso", isMain: false) { store.toggle(provider) } }
+    }
+
+    private func chip(_ title: String, isMain: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Chip(title: title, isOn: isMain, inkOpacity: 0.85, isHighlighted: false).contentShape(.rect) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title): \(provider.name)")
     }
 }
 
