@@ -150,6 +150,10 @@ struct WelcomeView: View {
     @AppStorage(Preferences.showsPetsKey) private var showsPets = false
     @AppStorage(Preferences.hidesAlertsNoticeKey) private var hidesAlertsNotice = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The style the roulette is passing by.
+    @State private var rolling: BuddyStyle?
+    @State private var roulette: Task<Void, Never>?
 
     private var step: WelcomeStep { progress.step }
     private var style: BuddyStyle { buddy.style(on: .now) }
@@ -190,6 +194,8 @@ struct WelcomeView: View {
 
     private var detail: String {
         switch step {
+        case .style where rolling != nil: "Eligiendo el de hoy…\nMañana te toca otro."
+        case .style where buddy == .daily: "Hoy te tocó \(Copy.name(of: style)).\nMañana te toca otro."
         case .style: "Te muestra cuánto te queda en Claude y ChatGPT.\nElige el estilo que más te guste."
         case .pets: "Flotan sobre tus apps y te muestran tu cuota.\nCon un clic abren Claude o ChatGPT."
         case .alerts: "Cuando te quede 20%, cuando se acabe\ny cuando se renueve."
@@ -203,7 +209,8 @@ struct WelcomeView: View {
         case .style, .done:
             HStack(spacing: 12) {
                 ForEach(Provider.allCases) { provider in
-                    BuddyView(style: style, provider: provider, remainingPercent: step == .done ? 100 : provider == .claude ? 80 : 55)
+                    BuddyView(style: rolling ?? style, provider: provider, remainingPercent: step == .done ? 100 : provider == .claude ? 80 : 55)
+                        .environment(\.isStill, rolling != nil)
                         .environment(\.isExcited, step == .done)
                         .frame(width: 104, height: 104)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -220,7 +227,13 @@ struct WelcomeView: View {
         switch step {
         case .style:
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 4), count: 3), spacing: 4) {
-                ForEach(BuddyStyle.allCases.map { Optional($0) } + [nil], id: \.self) { StyleButton(style: $0, buddy: $buddy) }
+                ForEach(BuddyStyle.allCases.map { Optional($0) } + [nil], id: \.self) { style in
+                    let isPicked = buddy == .daily && style == self.style
+                    StyleButton(
+                        style: style, isSelected: rolling == nil ? buddy == choice(of: style) : style == nil,
+                        isPointed: style != nil && (rolling == nil ? isPicked : style == rolling)
+                    ) { choose(choice(of: style)) }
+                }
             }
         case .pets:
             Button { showsPets.toggle() } label: {
@@ -290,7 +303,33 @@ struct WelcomeView: View {
         }
     }
 
+    private func choice(of style: BuddyStyle?) -> BuddyChoice { style.map(BuddyChoice.init) ?? .daily }
+
+    private func choose(_ choice: BuddyChoice) {
+        roulette?.cancel()
+        rolling = nil
+        guard choice == .daily, !reduceMotion else { return buddy = choice }
+        let styles = BuddyStyle.allCases
+        let stops = 2 * styles.count + styles.firstIndex(of: choice.style(on: .now))!
+        rolling = styles[0]
+        roulette = Task {
+            for stop in 0...stops {
+                rolling = styles[stop % styles.count]
+                // Slower and slower until it lands.
+                try? await Task.sleep(for: .seconds(0.06 + 0.3 * pow(Double(stop) / Double(stops), 3)))
+                if Task.isCancelled { return }
+            }
+            buddy = .daily
+            rolling = nil
+        }
+    }
+
     private func move(_ steps: Int) {
+        if rolling != nil {
+            roulette?.cancel()
+            rolling = nil
+            buddy = .daily
+        }
         guard let next = WelcomeStep(rawValue: step.rawValue + steps) else { return }
         progress.step = next
     }
@@ -298,17 +337,17 @@ struct WelcomeView: View {
 
 private struct StyleButton: View {
     let style: BuddyStyle?
-    @Binding var buddy: BuddyChoice
+    let isSelected: Bool
+    let isPointed: Bool
+    let action: () -> Void
     @State private var isHovered = false
 
     var body: some View {
-        let choice = style.map(BuddyChoice.init) ?? .daily
-        Button { buddy = choice } label: {
-            BuddyOption(style: style, isSelected: buddy == choice, isHighlighted: isHovered).contentShape(.rect)
+        Button(action: action) {
+            BuddyOption(style: style, dailyTitle: "Al azar cada día", isSelected: isSelected, isHighlighted: isPointed || isHovered).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .help(style == nil ? "Cambia todos los días" : "")
     }
 }
 

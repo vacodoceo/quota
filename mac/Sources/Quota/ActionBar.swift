@@ -230,13 +230,14 @@ struct Chip: View {
 struct BuddyOption: View {
     /// `nil` is a different one each day.
     let style: BuddyStyle?
+    var dailyTitle = "Al azar"
     let isSelected: Bool
     let isHighlighted: Bool
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let title = style.map(Copy.name) ?? "Al azar"
+        let title = style.map(Copy.name) ?? dailyTitle
         VStack(spacing: 5) {
             preview.frame(height: 34).allowsHitTesting(false)
             Text(title).themeFont(11, isSelected ? .semibold : .regular)
