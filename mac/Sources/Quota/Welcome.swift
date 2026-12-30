@@ -7,13 +7,15 @@ import UsageKit
 final class Welcome: NSObject, NSWindowDelegate {
     private let store: UsageStore
     private let notifier: Notifier
+    private let pets: Pets
     private let progress = WelcomeProgress()
     private var window: NSWindow?
     private var pointer: NSPanel?
     private var panelOpening: (any NSObjectProtocol)?
 
-    init(store: UsageStore, notifier: Notifier) {
+    init(store: UsageStore, notifier: Notifier, pets: Pets) {
         self.store = store
+        self.pets = pets
         self.notifier = notifier
         super.init()
         Task { if Preferences.needsWelcome { show() } }
@@ -32,7 +34,8 @@ final class Welcome: NSObject, NSWindowDelegate {
             store: store,
             notifier: notifier,
             progress: progress,
-            onStep: { [weak self] in self?.arrive(at: $0) }
+            onStep: { [weak self] in self?.arrive(at: $0) },
+            onPets: { [weak self] in await self?.movePets(out: $0, spot: $1) }
         ))
         // It draws under the title bar.
         content.safeAreaRegions = []
@@ -52,6 +55,13 @@ final class Welcome: NSObject, NSWindowDelegate {
         Preferences.needsWelcome = false
         stopPointing()
         window = nil
+    }
+
+    /// They jump between their picture, at `spot` in the window, and the desktop.
+    private func movePets(out: Bool, spot: CGRect) async {
+        guard let window, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return Preferences.showsPets = out }
+        let onScreen = NSRect(x: window.frame.minX + spot.minX, y: window.frame.maxY - spot.maxY, width: spot.width, height: spot.height)
+        if out { await pets.show(from: onScreen) } else { await pets.hide(into: onScreen) }
     }
 
     // MARK: - Pointing at the menu bar
@@ -145,9 +155,14 @@ struct WelcomeView: View {
     let notifier: Notifier
     let progress: WelcomeProgress
     let onStep: (WelcomeStep) -> Void
+    let onPets: (Bool, CGRect) async -> Void
 
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
-    @AppStorage(Preferences.showsPetsKey) private var showsPets = false
+    @State private var wantsPets = Preferences.showsPets
+    /// They are either in the picture or on the desktop.
+    @State private var arePetsOut = Preferences.showsPets
+    @State private var arePetsMoving = false
+    @State private var petsSpot = CGRect.zero
     @AppStorage(Preferences.hidesAlertsNoticeKey) private var hidesAlertsNotice = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -217,7 +232,7 @@ struct WelcomeView: View {
                         .background { TileBackground(tint: provider.tint) }
                 }
             }
-        case .pets: PetsScene(style: style)
+        case .pets: PetsScene(style: style, providers: store.providers, arePetsOut: arePetsOut, spot: $petsSpot)
         case .alerts: AlertScene()
         case .home: MenuBarScene(style: style, store: store)
         }
@@ -236,15 +251,15 @@ struct WelcomeView: View {
                 }
             }
         case .pets:
-            Button { showsPets.toggle() } label: {
-                Row(symbol: .pets, title: "Mostrar mascotas", detail: showsPets ? "Arrástralas adonde quieras" : "Puedes cambiarlo después") { Switch(isOn: showsPets) }
+            Button(action: togglePets) {
+                Row(symbol: .pets, title: "Mostrar mascotas", detail: wantsPets ? "Arrástralas adonde quieras" : "Puedes cambiarlo después") { Switch(isOn: wantsPets) }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
                     .card()
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityAddTraits(showsPets ? [.isToggle, .isSelected] : .isToggle)
+            .accessibilityAddTraits(wantsPets ? [.isToggle, .isSelected] : .isToggle)
         case .alerts: alertControls
         case .home:
             Text("Si no ves la barra, lleva el mouse al borde de arriba.\nQuota se abre sola con tu Mac. Puedes cambiarlo en **Más**.")
@@ -300,6 +315,18 @@ struct WelcomeView: View {
                 .accessibilityElement()
                 .accessibilityLabel("Paso \(step.rawValue + 1) de \(WelcomeStep.counted.count)")
             }
+        }
+    }
+
+    private func togglePets() {
+        guard !arePetsMoving else { return }
+        arePetsMoving = true
+        wantsPets.toggle()
+        Task {
+            if wantsPets { arePetsOut = true }
+            await onPets(wantsPets, petsSpot)
+            arePetsOut = wantsPets
+            arePetsMoving = false
         }
     }
 
@@ -417,6 +444,9 @@ private struct Desktop<Bar: View, Content: View>: View {
 
 private struct PetsScene: View {
     let style: BuddyStyle
+    let providers: [Provider]
+    let arePetsOut: Bool
+    @Binding var spot: CGRect
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -431,10 +461,12 @@ private struct PetsScene: View {
             .padding(.leading, 22)
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 6) {
-                    ForEach(Provider.allCases) { provider in
-                        BuddyView(style: style, provider: provider, remainingPercent: provider == .claude ? 80 : 55).frame(width: 56, height: 56)
+                    ForEach(providers) { provider in
+                        BuddyView(style: style, provider: provider, remainingPercent: provider == .claude ? 80 : 55).frame(width: 60, height: 60)
                     }
                 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spot = $0 }
+                .opacity(arePetsOut ? 0 : 1)
                 .padding(16)
             }
         }

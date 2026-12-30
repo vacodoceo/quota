@@ -35,13 +35,15 @@ final class Pets {
         Task { update() }
     }
 
-    private func update() {
+    /// `isJumping` leaves them ready to come out of somewhere else.
+    private func update(isJumping: Bool = false) {
         guard Preferences.showsPets else {
             hideBubble()
             window?.orderOut(nil)
             window = nil
             return
         }
+        guard !state.isJumping else { return }
         if let window {
             (window.contentView as? PetsHandle)?.providers = store.providers
             window.setContentSize(PetsView.size(count: store.providers.count))
@@ -61,7 +63,90 @@ final class Pets {
         window.contentView = handle
         self.window = window
         settle(animated: false)
+        if !isJumping { window.orderFrontRegardless() }
+    }
+
+    // MARK: - Jumps
+
+    /// Points per second squared. The same for every hop, which is what makes them look heavy.
+    private static let gravity = 5200.0
+    private static let hopLength = 230.0
+
+    /// Shows them jumping out of a spot on the screen, down to where they live.
+    func show(from spot: NSRect) async {
+        Preferences.showsPets = true
+        update(isJumping: true)
+        guard let window else { return }
+        let end = window.frame.origin
+        let start = Self.origin(of: window, over: spot)
+        window.setFrameOrigin(start)
         window.orderFrontRegardless()
+        // Down to the floor first, and from there hopping.
+        let step = end.x < start.x ? -160.0 : 160
+        let landing = NSPoint(x: abs(end.x - start.x) < Self.hopLength ? end.x : start.x + step, y: end.y)
+        await jump(through: [landing] + Self.hops(from: landing, to: end))
+        settle(animated: false)
+    }
+
+    /// Hides them hopping back until they can jump into a spot on the screen.
+    func hide(into spot: NSRect) async {
+        if let window {
+            let start = window.frame.origin
+            let end = Self.origin(of: window, over: spot)
+            let step = end.x < start.x ? 160.0 : -160
+            let takeoff = NSPoint(x: abs(end.x - start.x) < Self.hopLength ? start.x : end.x + step, y: start.y)
+            await jump(through: Self.hops(from: start, to: takeoff) + [end])
+        }
+        Preferences.showsPets = false
+        update()
+    }
+
+    private static func hops(from start: NSPoint, to end: NSPoint) -> [NSPoint] {
+        let count = Int((abs(end.x - start.x) / hopLength).rounded(.up))
+        guard count > 0 else { return [] }
+        return (1...count).map { NSPoint(x: start.x + (end.x - start.x) * Double($0) / Double(count), y: end.y) }
+    }
+
+    private func jump(through points: [NSPoint]) async {
+        guard let window else { return }
+        hideBubble()
+        popover?.close()
+        state.isJumping = true
+        window.ignoresMouseEvents = true
+        withAnimation(.easeOut(duration: 0.16)) { state.squash = 1 }
+        try? await Task.sleep(for: .seconds(0.18))
+        for point in points {
+            withAnimation(.easeOut(duration: 0.08)) { state.squash = -0.6 }
+            await hop(window, to: point)
+            // Each landing is the crouch of the next hop.
+            withAnimation(.easeOut(duration: 0.06)) { state.squash = 1 }
+            try? await Task.sleep(for: .seconds(0.09))
+        }
+        withAnimation(.spring(duration: 0.45, bounce: 0.6)) { state.squash = 0 }
+        window.ignoresMouseEvents = false
+        state.isJumping = false
+    }
+
+    private func hop(_ window: NSWindow, to end: NSPoint) async {
+        let start = window.frame.origin
+        let top = max(start.y, end.y) + 75
+        let rising = (2 * (top - start.y) / Self.gravity).squareRoot()
+        let duration = rising + (2 * (top - end.y) / Self.gravity).squareRoot()
+        let clock = ContinuousClock()
+        let beginning = clock.now
+        var time = 0.0
+        while time < duration {
+            time = min(duration, (clock.now - beginning) / .seconds(1))
+            window.setFrameOrigin(NSPoint(
+                x: start.x + (end.x - start.x) * time / duration,
+                y: top - Self.gravity * (time - rising) * (time - rising) / 2
+            ))
+            try? await Task.sleep(for: .seconds(1.0 / 120), tolerance: .zero)
+        }
+    }
+
+    private static func origin(of window: NSWindow, over spot: NSRect) -> NSPoint {
+        NSPoint(x: spot.midX - window.frame.width / 2, y: spot.midY - window.frame.height / 2)
     }
 
     // MARK: - Place
@@ -142,6 +227,7 @@ final class Pets {
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
         )
         panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
@@ -157,6 +243,9 @@ final class Pets {
 @Observable
 private final class PetsState {
     var hovered: Provider?
+    var isJumping = false
+    /// 1 is flat against the floor and -1 stretched in the air.
+    var squash = 0.0
 }
 
 /// Tells clicks from drags and follows the pointer, even when another app is active.
@@ -283,7 +372,8 @@ private struct PetsView: View {
                             .fill(Theme(isDark: colorScheme == .dark).surface)
                     }
                 }
-                .environment(\.isExcited, state.hovered == provider)
+                .scaleEffect(x: 1 + 0.2 * state.squash, y: 1 - 0.26 * state.squash, anchor: .bottom)
+                .environment(\.isExcited, state.isJumping || state.hovered == provider)
             }
         }
         .padding(Self.margin)
