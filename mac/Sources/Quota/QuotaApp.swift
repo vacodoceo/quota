@@ -36,7 +36,7 @@ struct QuotaApp: App {
         self.notifier = notifier
         self.updater = updater
         pets = Pets(store: store, notifier: notifier, updater: updater)
-        welcome = Welcome(notifier: notifier)
+        welcome = Welcome(store: store, notifier: notifier)
     }
 
     /// Only once, so turning it off in the menu sticks.

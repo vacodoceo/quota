@@ -5,12 +5,15 @@ import UsageKit
 /// The window that greets whoever opens Quota for the first time.
 @MainActor
 final class Welcome: NSObject, NSWindowDelegate {
+    private let store: UsageStore
     private let notifier: Notifier
+    private let progress = WelcomeProgress()
     private var window: NSWindow?
     private var pointer: NSPanel?
     private var panelOpening: (any NSObjectProtocol)?
 
-    init(notifier: Notifier) {
+    init(store: UsageStore, notifier: Notifier) {
+        self.store = store
         self.notifier = notifier
         super.init()
         Task { if Preferences.needsWelcome { show() } }
@@ -26,9 +29,10 @@ final class Welcome: NSObject, NSWindowDelegate {
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
         let content = NSHostingView(rootView: WelcomeView(
+            store: store,
             notifier: notifier,
-            onStep: { [weak self] in self?.arrive(at: $0) },
-            onFinish: { [weak self] in self?.window?.close() }
+            progress: progress,
+            onStep: { [weak self] in self?.arrive(at: $0) }
         ))
         // It draws under the title bar.
         content.safeAreaRegions = []
@@ -53,24 +57,40 @@ final class Welcome: NSObject, NSWindowDelegate {
     // MARK: - Pointing at the menu bar
 
     private func arrive(at step: WelcomeStep) {
-        guard step == .home else { return stopPointing() }
-        point()
-        // Opening the panel is what this step teaches.
-        panelOpening = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] notification in
-            let opened = (notification.object as? NSWindow).map(ObjectIdentifier.init)
-            MainActor.assumeIsolated {
-                guard let window = self?.window, opened != ObjectIdentifier(window) else { return }
-                window.close()
+        stopPointing()
+        switch step {
+        case .style, .pets, .alerts: break
+        case .home:
+            point()
+            // Opening the panel is what this step teaches.
+            panelOpening = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] notification in
+                let opened = (notification.object as? NSWindow).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self, let window = self.window, opened != ObjectIdentifier(window) else { return }
+                    self.progress.step = .done
+                }
+            }
+        case .done:
+            Preferences.needsWelcome = false
+            celebrate()
+            // Nothing left to decide, so it leaves by itself.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(7))
+                self?.window?.close()
             }
         }
     }
 
-    private func point() {
+    private var menuBarIcon: NSWindow? {
         // There is one per screen, plus some that macOS keeps out of sight.
         let icons = NSApp.windows.filter {
             $0.className.contains("StatusBar") && $0.occlusionState.contains(.visible) && $0.screen != nil
         }
-        guard let icon = icons.first(where: { $0.screen == window?.screen }) ?? icons.first, let screen = icon.screen else { return }
+        return icons.first { $0.screen == window?.screen } ?? icons.first
+    }
+
+    private func point() {
+        guard let icon = menuBarIcon, let screen = icon.screen else { return }
         let pointer = Pets.overlay(MenuBarPointer())
         pointer.ignoresMouseEvents = true
         let size = pointer.frame.size
@@ -79,6 +99,22 @@ final class Welcome: NSObject, NSWindowDelegate {
         ))
         pointer.orderFrontRegardless()
         self.pointer = pointer
+    }
+
+    /// Bursts out of the icon, where whoever just clicked it is looking.
+    private func celebrate() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let source = menuBarIcon ?? window, let area = source.screen?.frame
+        else { return }
+        let origin = CGPoint(x: source.frame.midX - area.minX, y: max(0, area.maxY - source.frame.midY))
+        let confetti = Pets.overlay(ThemedConfetti(origin: origin).frame(width: area.width, height: area.height))
+        confetti.ignoresMouseEvents = true
+        confetti.setFrameOrigin(area.origin)
+        confetti.orderFrontRegardless()
+        Task {
+            try? await Task.sleep(for: .seconds(Confetti.duration))
+            confetti.orderOut(nil)
+        }
     }
 
     private func stopPointing() {
@@ -90,22 +126,32 @@ final class Welcome: NSObject, NSWindowDelegate {
 }
 
 enum WelcomeStep: Int, CaseIterable {
-    case style, pets, alerts, home
+    case style, pets, alerts, home, done
+
+    /// The last one is the reward, not a step.
+    static let counted = allCases.dropLast()
+}
+
+@MainActor
+@Observable
+final class WelcomeProgress {
+    var step = WelcomeStep.style
 }
 
 struct WelcomeView: View {
     static let size = NSSize(width: 420, height: 500)
 
+    let store: UsageStore
     let notifier: Notifier
-    var onStep: (WelcomeStep) -> Void = { _ in }
-    var onFinish: () -> Void = {}
+    let progress: WelcomeProgress
+    let onStep: (WelcomeStep) -> Void
 
-    @State var step = WelcomeStep.style
     @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
     @AppStorage(Preferences.showsPetsKey) private var showsPets = false
     @AppStorage(Preferences.hidesAlertsNoticeKey) private var hidesAlertsNotice = false
     @Environment(\.colorScheme) private var colorScheme
 
+    private var step: WelcomeStep { progress.step }
     private var style: BuddyStyle { buddy.style(on: .now) }
 
     var body: some View {
@@ -128,6 +174,7 @@ struct WelcomeView: View {
         .background { PanelBackground() }
         .foregroundStyle(theme.ink)
         .environment(\.theme, theme)
+        .animation(.snappy(duration: 0.25), value: step)
         .onChange(of: step, initial: true) { onStep(step) }
     }
 
@@ -137,6 +184,7 @@ struct WelcomeView: View {
         case .pets: "¿Quieres mascotas en la pantalla?"
         case .alerts: "¿Quieres que te avise?"
         case .home: "Quota vive aquí arriba"
+        case .done: "¡Todo listo!"
         }
     }
 
@@ -146,15 +194,17 @@ struct WelcomeView: View {
         case .pets: "Flotan sobre tus apps y te muestran tu cuota.\nCon un clic abren Claude o ChatGPT."
         case .alerts: "Cuando te quede 20%, cuando se acabe\ny cuando se renueve."
         case .home: "Haz clic en los personajes de la barra de menú\npara ver tu cuota. Pruébalo ahora."
+        case .done: "Desde ahora tienes tu cuota a un clic.\nLos personajes también abren Claude y ChatGPT."
         }
     }
 
     @ViewBuilder private var scene: some View {
         switch step {
-        case .style:
+        case .style, .done:
             HStack(spacing: 12) {
                 ForEach(Provider.allCases) { provider in
-                    BuddyView(style: style, provider: provider, remainingPercent: provider == .claude ? 80 : 55)
+                    BuddyView(style: style, provider: provider, remainingPercent: step == .done ? 100 : provider == .claude ? 80 : 55)
+                        .environment(\.isExcited, step == .done)
                         .frame(width: 104, height: 104)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background { TileBackground(tint: provider.tint) }
@@ -162,7 +212,7 @@ struct WelcomeView: View {
             }
         case .pets: PetsScene(style: style)
         case .alerts: AlertScene()
-        case .home: MenuBarScene(style: style)
+        case .home: MenuBarScene(style: style, store: store)
         }
     }
 
@@ -186,6 +236,15 @@ struct WelcomeView: View {
         case .home:
             Text("Si no ves la barra, lleva el mouse al borde de arriba.\nQuota se abre sola con tu Mac. Puedes cambiarlo en **Más**.")
                 .themeFont(11.5).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        case .done:
+            HStack(spacing: 4) {
+                Text("En el panel, cambia todo con").padding(.trailing, 2)
+                Keycap("⌘")
+                Keycap("K")
+            }
+            .fixedSize()
+            .themeFont(12)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -206,32 +265,34 @@ struct WelcomeView: View {
         }
     }
 
-    private var footer: some View {
+    @ViewBuilder private var footer: some View {
         let isSkipping = step == .alerts && notifier.permission != .allowed
-        return HStack {
-            Button("Atrás") { move(-1) }.buttonStyle(ThemedButton(isMain: false)).opacity(step == .style ? 0 : 1).disabled(step == .style)
-                .accessibilityHidden(step == .style)
-            Spacer()
-            Button(step == .home ? "Listo" : isSkipping ? "Ahora no" : "Siguiente") {
-                // Already answered here, so the panel doesn't ask again.
-                if step == .alerts { hidesAlertsNotice = isSkipping }
-                step == .home ? onFinish() : move(1)
+        if step != .done {
+            HStack {
+                Button("Atrás") { move(-1) }.buttonStyle(ThemedButton(isMain: false)).opacity(step == .style ? 0 : 1).disabled(step == .style)
+                    .accessibilityHidden(step == .style)
+                Spacer()
+                Button(isSkipping ? "Ahora no" : "Siguiente") {
+                    // Already answered here, so the panel doesn't ask again.
+                    if step == .alerts { hidesAlertsNotice = isSkipping }
+                    move(1)
+                }
+                .buttonStyle(ThemedButton(isMain: !isSkipping))
+                .keyboardShortcut(isSkipping ? nil : .defaultAction)
             }
-            .buttonStyle(ThemedButton(isMain: !isSkipping))
-            .keyboardShortcut(isSkipping ? nil : .defaultAction)
-        }
-        .overlay {
-            HStack(spacing: 6) {
-                ForEach(WelcomeStep.allCases, id: \.self) { Circle().fill(.primary.opacity($0 == step ? 0.8 : 0.18)).frame(width: 6, height: 6) }
+            .overlay {
+                HStack(spacing: 6) {
+                    ForEach(WelcomeStep.counted, id: \.self) { Circle().fill(.primary.opacity($0 == step ? 0.8 : 0.18)).frame(width: 6, height: 6) }
+                }
+                .accessibilityElement()
+                .accessibilityLabel("Paso \(step.rawValue + 1) de \(WelcomeStep.counted.count)")
             }
-            .accessibilityElement()
-            .accessibilityLabel("Paso \(step.rawValue + 1) de \(WelcomeStep.allCases.count)")
         }
     }
 
     private func move(_ steps: Int) {
         guard let next = WelcomeStep(rawValue: step.rawValue + steps) else { return }
-        withAnimation(.snappy(duration: 0.25)) { step = next }
+        progress.step = next
     }
 }
 
@@ -355,44 +416,46 @@ private struct AlertScene: View {
     }
 }
 
+/// The real panel, open and smaller. The arrow is outside, under the real icon.
 private struct MenuBarScene: View {
+    private static let scale = 0.6
+
     let style: BuddyStyle
+    let store: UsageStore
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let usage = [Provider.claude: 80.0, .chatGPT: 55].mapValues { left in
-            Usage(limits: [UsageLimit(label: "", isGeneral: true, usedPercent: 100 - left, window: nil, resetsAt: nil)], freeResets: nil)
-        }
         Desktop {
-            Image(nsImage: MenuBarIcon.image(style: style, providers: Provider.allCases, usages: usage)).renderingMode(.template)
+            Image(nsImage: MenuBarIcon.image(style: style, providers: store.providers, usages: store.usages)).renderingMode(.template)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(theme.ink.opacity(0.14), in: .rect(cornerRadius: 5))
-                .anchorPreference(key: IconCenter.self, value: .bottom) { $0 }
         } content: {
-            Color.clear
-        }
-        .overlayPreferenceValue(IconCenter.self) { center in
-            GeometryReader { geometry in
-                if let center { BouncingArrow(size: 44).position(x: geometry[center].x, y: geometry[center].y + 42) }
+            Color.clear.overlay(alignment: .topTrailing) {
+                PanelQuotas(store: store, now: .now)
+                    .frame(width: PanelView.width)
+                    .fixedSize()
+                    .background { PanelBackground() }
+                    .clipShape(.rect(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).stroke(theme.ink.opacity(0.15)) }
+                    .compositingGroup()
+                    .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+                    .scaleEffect(Self.scale, anchor: .topTrailing)
+                    .padding(.top, 4)
+                    .padding(.trailing, 10)
+                    .allowsHitTesting(false)
             }
         }
     }
 }
 
-private struct IconCenter: PreferenceKey {
-    static var defaultValue: Anchor<CGPoint>? { nil }
-    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) { value = value ?? nextValue() }
-}
-
 private struct BouncingArrow: View {
-    let size: CGFloat
     @State private var isUp = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.theme) private var theme
 
     var body: some View {
-        CenteredSymbol(name: "arrow.up", size: size, weight: .bold, color: Provider.claude.tint)
+        CenteredSymbol(name: "arrow.up", size: 34, weight: .bold, color: Provider.claude.tint)
             .offset(y: isUp ? -3 : 4)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(), value: isUp)
             .onAppear { isUp = true }
@@ -407,11 +470,18 @@ private struct MenuBarPointer: View {
     var body: some View {
         let theme = Theme(style: buddy.style(on: .now), isDark: colorScheme == .dark)
         VStack(spacing: 6) {
-            BouncingArrow(size: 34)
+            BouncingArrow()
             Text("Haz clic aquí").themeFont(13, .semibold).padding(.horizontal, 12).padding(.vertical, 7).card()
         }
         .padding(10)
         .foregroundStyle(theme.ink)
         .environment(\.theme, theme)
     }
+}
+
+private struct ThemedConfetti: View {
+    let origin: CGPoint
+    @AppStorage(Preferences.buddyKey) private var buddy = BuddyChoice(.minimal)
+
+    var body: some View { Confetti(origin: origin).environment(\.theme, Theme(style: buddy.style(on: .now))) }
 }

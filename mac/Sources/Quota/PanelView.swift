@@ -2,6 +2,8 @@ import SwiftUI
 import UsageKit
 
 struct PanelView: View {
+    static let width: CGFloat = 360
+
     let store: UsageStore
     let notifier: Notifier
     let updater: Updater
@@ -15,23 +17,14 @@ struct PanelView: View {
             let theme = Theme(style: buddy.style(on: context.date), isDark: colorScheme == .dark)
             panel(now: context.date).environment(\.theme, theme).foregroundStyle(theme.ink)
         }
-        .frame(width: 360)
+        .frame(width: Self.width)
         // The panel keeps its state while closed.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in showsActions = false }
     }
 
     private func panel(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 10) {
-                ForEach(store.providers) { ProviderTile(provider: $0, store: store, now: now) }
-            }
-            .padding(14)
-            Hairline()
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(store.providers) { ProviderSection(provider: $0, store: store, now: now) }
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 8)
+            PanelQuotas(store: store, now: now)
             PetsRow()
             AlertsNotice(notifier: notifier)
             ActionBar(store: store, showsActions: $showsActions)
@@ -46,6 +39,27 @@ struct PanelView: View {
             if showsActions {
                 ActionsMenu(store: store, notifier: notifier, updater: updater, isPresented: $showsActions).padding(.trailing, 8).padding(.bottom, ActionBar.height + 3)
             }
+        }
+    }
+}
+
+/// The characters and every limit. The welcome window shows it too.
+struct PanelQuotas: View {
+    let store: UsageStore
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(store.providers) { ProviderTile(provider: $0, store: store, now: now) }
+            }
+            .padding(14)
+            Hairline()
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(store.providers) { ProviderSection(provider: $0, store: store, now: now) }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
         }
     }
 }
