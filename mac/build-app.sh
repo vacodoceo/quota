@@ -6,9 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=0.3.0
+VERSION=0.3.1
 # Installed apps only update to a higher number.
-BUILD_NUMBER=3
+BUILD_NUMBER=4
 REPO=https://github.com/vacodoceo/quota
 
 BUILD=(swift build -c release)

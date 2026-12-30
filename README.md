@@ -37,7 +37,7 @@ Para compilarla, con Xcode instalado:
 
 Se abre sola al iniciar el Mac; eso se cambia en el menú **Más** (⌘K). El menú se recorre con las flechas: Enter elige y Esc lo cierra.
 
-En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que está despierto es el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
+En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que se ve más intenso es el que conviene usar primero, y el que tiene los ojos cerrados se quedó sin cuota. El primero no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. En el panel, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
 
 **Solo Claude o solo ChatGPT.** Quota muestra los servicios cuya CLI tengas instalada. Si tienes ambas y usas una, esconde la otra en **Más**, en la fila **Mostrar**: no la consulta ni te avisa de ella.
 
