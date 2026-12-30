@@ -8,7 +8,8 @@ const TIMEOUT_MS = 30_000
 const DAY_MS = 86_400_000
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
-const LIMIT_LINE = /^Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?: · resets (.+))?$/
+// Some versions add how far the window is: "1% used · 1h 56m of 5h · resets …".
+const LIMIT_LINE = /^Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?:.* · resets ([^·]+?))?(?: · .+)?$/
 const RESET_TEXT = /^(?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,? at|,) )?(\d{1,2})(?::(\d{2}))?(am|pm) \((.+)\)$/
 
 function wallClock(date, timeZone) {

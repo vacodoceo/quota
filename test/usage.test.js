@@ -26,6 +26,18 @@ test('parses the limits printed by claude /usage', () => {
   ])
 })
 
+test('parses claude limits that include their progress', () => {
+  const text = [
+    'Current session: 1% used · 1h 56m of 5h · resets Dec 30 at 7:40pm (America/Santiago)',
+    'Current week (all models): 2% used · day 1 of 7 · resets Jan 5, 2027 at 7pm (America/Santiago) · something new',
+    'Current week (Fable): 0% used · day 1 of 7',
+  ].join('\n')
+  const { limits } = parseClaudeUsage(text, NOW)
+
+  assert.deepEqual(limits.map((limit) => limit.usedPercent), [1, 2, 0])
+  assert.deepEqual(limits.map((limit) => limit.resetsAt), ['2026-12-30T22:40:00.000Z', '2027-01-05T22:00:00.000Z', null])
+})
+
 test('fails when claude prints no limits', () => {
   assert.throws(() => parseClaudeUsage('You are using an API key'), /no está usando tu suscripción/)
   assert.throws(() => parseClaudeUsage('You are currently using your subscription'), /por ahora/)

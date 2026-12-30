@@ -35,6 +35,22 @@ private let now = date("2026-12-29T14:00:00Z")
     ])
 }
 
+@Test func parsesClaudeLimitsWithTheirProgress() throws {
+    let text = """
+    Warning: this sign-in ends between 2027-01-02 and 2027-01-05 (in 3 days at the earliest).
+    You are currently using your subscription to power your Claude Code usage
+
+    Current session: 1% used · 1h 56m of 5h · resets Dec 30 at 7:40pm (America/Santiago)
+    Current week (all models): 2% used · day 1 of 7 · resets Jan 5, 2027 at 7pm (America/Santiago) · something new
+    Current week (Fable): 0% used · day 1 of 7
+    """
+    let usage = try ClaudeUsage.parse(text, now: now)
+
+    #expect(usage.limits.map(\.remainingPercent) == [99, 98, 100])
+    #expect(usage.limits.map(\.resetsAt) == [date("2026-12-30T22:40:00Z"), date("2027-01-05T22:00:00Z"), nil])
+    #expect(usage.keyLimit?.label == "Límite semanal")
+}
+
 @Test func failsWhenClaudePrintsNoLimits() {
     #expect(throws: SignedOutError.self) { try ClaudeUsage.parse("You are using an API key", now: now) }
     #expect(throws: BusyProviderError.self) {

@@ -15,7 +15,8 @@ enum ClaudeUsage {
     }
 
     static func parse(_ text: String, now: Date) throws -> Usage {
-        let pattern = /Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?: · resets (.+))?/
+        // Some versions add how far the window is: "1% used · 1h 56m of 5h · resets …".
+        let pattern = /Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?:.* · resets ([^·]+?))?(?: · .+)?/
 
         let limits = text.split(separator: "\n").compactMap { line -> UsageLimit? in
             guard let match = line.trimmingCharacters(in: .whitespaces).wholeMatch(of: pattern),
