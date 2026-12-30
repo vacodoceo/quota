@@ -15,15 +15,13 @@
 
 ## Instalar
 
-Pega esto en la Terminal, o pásaselo a tu agente:
+Abre la Terminal y pega esta línea, o pásasela a tu agente:
 
 ```bash
-curl -fsSLo /tmp/Quota.zip https://github.com/vacodoceo/quota/releases/latest/download/Quota.zip &&
-  ditto -x -k /tmp/Quota.zip /Applications &&
-  open /Applications/Quota.app
+curl -fsSL https://github.com/vacodoceo/quota/raw/main/install.sh | sh
 ```
 
-Después haz clic en los personajes de la barra de menú y aprieta **Activar** para recibir los avisos. Ese permiso lo tienes que dar tú.
+Descarga [la última versión](https://github.com/vacodoceo/quota/releases/latest), la deja en Aplicaciones y la abre. Después haz clic en los personajes de la barra de menú y aprieta **Activar** para recibir los avisos. Ese permiso lo tienes que dar tú.
 
 **Necesitas** macOS 14 o superior y [Claude Code](https://github.com/anthropics/claude-code) o [Codex](https://github.com/openai/codex) con la sesión de tu suscripción iniciada. Quota les pregunta el uso, sin pedirte claves ni leer tokens.
 
