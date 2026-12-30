@@ -2,13 +2,12 @@ import AppKit
 import SwiftUI
 import UsageKit
 
-/// The characters, filled with the quota left and asleep when it runs out. The one to use first stands out.
+/// The characters, filled with the quota left and asleep when it runs out.
 enum MenuBarIcon {
     private static let side: CGFloat = 16
     private static let gap: CGFloat = 4
-    private static let dimmed: CGFloat = 0.65
 
-    static func image(style: BuddyStyle, providers: [Provider], usages: [Provider: Usage], suggested: Provider?) -> NSImage {
+    static func image(style: BuddyStyle, providers: [Provider], usages: [Provider: Usage]) -> NSImage {
         let count = CGFloat(providers.count)
         let size = NSSize(width: count * side + (count - 1) * gap, height: side)
 
@@ -17,17 +16,10 @@ enum MenuBarIcon {
             for (index, provider) in providers.enumerated() {
                 let rect = CGRect(x: CGFloat(index) * (side + gap), y: 0, width: side, height: side)
                 let remaining = usages[provider]?.keyLimit?.remainingPercent
-                let isAwake = Mood(remainingPercent: remaining) != .asleep
-                context.saveGState()
-                // An empty one is faint already.
-                if let suggested, suggested != provider, isAwake, remaining != nil { context.setAlpha(dimmed) }
-                context.beginTransparencyLayer(auxiliaryInfo: nil)
                 draw(
                     style.silhouette(provider), in: rect, level: (remaining ?? 0) / 100,
-                    isAwake: isAwake, context: context
+                    isAwake: Mood(remainingPercent: remaining) != .asleep, context: context
                 )
-                context.endTransparencyLayer()
-                context.restoreGState()
             }
             return true
         }

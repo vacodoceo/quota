@@ -81,6 +81,8 @@ test('suggests the quota that would be lost first and skips exhausted providers'
   assert.equal(suggestProvider([chatgpt, claude], NOW).id, 'claude')
   assert.equal(suggestProvider([chatgpt, { ...claude, limits: [session, ...claude.limits] }], NOW).id, 'chatgpt')
   assert.equal(suggestProvider([{ id: 'claude', limits: [] }], NOW), null)
+  assert.equal(suggestProvider([chatgpt, { id: 'claude', limits: [week(2, '2027-01-04T20:00:00Z')] }], NOW), null)
+  assert.equal(suggestProvider([chatgpt, { id: 'claude', limits: [week(2, null)] }], NOW), null)
 })
 
 test('serves cached usage only to local hosts', async (t) => {

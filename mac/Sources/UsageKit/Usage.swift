@@ -142,14 +142,15 @@ public struct Suggestion: Equatable, Sendable {
     public let remainingPercent: Double
     public let resetsAt: Date
 
-    /// Unused quota is lost at the reset, so the provider with the most quota left per hour goes first.
+    /// How many times more quota per hour the first needs over the second. Below that, either is fine.
+    private static let clearAdvantage: Double = 1.25
+
+    /// Unused quota is lost at the reset, so the provider with the most quota left per hour goes first. `nil` when none
+    /// clearly does.
     public static func best(in usages: [Provider: Usage], now: Date) -> Suggestion? {
-        let candidates = Provider.allCases.compactMap { provider -> (suggestion: Suggestion, rate: Double)? in
-            guard let usage = usages[provider],
-                  let tightest = usage.tightestLimit, tightest.remainingPercent > 5,
-                  let longest = usage.longestLimit,
-                  let resetsAt = longest.resetsAt
-            else { return nil }
+        let available = usages.filter { ($0.value.tightestLimit?.remainingPercent ?? 0) > 5 }
+        let candidates = available.compactMap { provider, usage -> (suggestion: Suggestion, rate: Double)? in
+            guard let longest = usage.longestLimit, let resetsAt = longest.resetsAt else { return nil }
 
             let hoursLeft = max(resetsAt.timeIntervalSince(now) / 3600, 1)
             return (
@@ -157,6 +158,11 @@ public struct Suggestion: Equatable, Sendable {
                 longest.remainingPercent / hoursLeft
             )
         }
-        return candidates.max { $0.rate < $1.rate }?.suggestion
+        // Without a reset date there is nothing to compare, so the other one wouldn't win fairly.
+        guard candidates.count == available.count else { return nil }
+        let ranked = candidates.sorted { $0.rate > $1.rate }
+        guard let first = ranked.first else { return nil }
+        if ranked.count > 1, first.rate < ranked[1].rate * clearAdvantage { return nil }
+        return first.suggestion
     }
 }

@@ -102,6 +102,13 @@ func parsesClaudeResets(text: String, expected: String) {
     let blockedClaude = Usage(limits: [exhausted, week], freeResets: nil)
     #expect(Suggestion.best(in: [.chatGPT: chatGPT, .claude: blockedClaude], now: now)?.provider == .chatGPT)
     #expect(Suggestion.best(in: [:], now: now) == nil)
+
+    let similar = Usage(limits: [limit("Semana", used: 2, hours: 168, resetsAt: "2027-01-04T20:00:00Z")], freeResets: nil)
+    #expect(Suggestion.best(in: [.chatGPT: chatGPT, .claude: similar], now: now) == nil)
+    #expect(Suggestion.best(in: [.claude: similar], now: now)?.provider == .claude)
+
+    let undated = Usage(limits: [UsageLimit(label: "Semana", isGeneral: true, usedPercent: 2, window: 168 * 3600, resetsAt: nil)], freeResets: nil)
+    #expect(Suggestion.best(in: [.chatGPT: chatGPT, .claude: undated], now: now) == nil)
 }
 
 @Test(arguments: [

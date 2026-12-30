@@ -165,7 +165,9 @@
     $('headline').textContent = suggested ? `Usa ${suggested.name} primero` : 'Uso de tus suscripciones'
     $('detail').textContent = suggested
       ? `Le queda ${Math.round(suggestion.remainingPercent)}% de la cuota y se renueva en ${timeUntil(suggestion.resetsAt)}. Lo que no uses se pierde.`
-      : 'Ninguna tiene cuota disponible o no se pudo leer.'
+      : providers.some(({ limits }) => limits.length)
+        ? 'Ninguna conviene claramente más que la otra.'
+        : 'No se pudo leer ninguna.'
     $('providers').replaceChildren(...providers.map(providerNode))
     $('updated').textContent = `Actualizado a las ${timeFormat.format(new Date(fetchedAt))}.`
   }
