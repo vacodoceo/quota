@@ -58,21 +58,44 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The official installer. Codex's would stop to ask whether to open it.
+    private var installer: (url: String, run: String, maker: String) {
+        switch self {
+        case .chatGPT: ("https://chatgpt.com/codex/install.sh", "CODEX_NON_INTERACTIVE=1 sh", "OpenAI")
+        case .claude: ("https://claude.ai/install.sh", "bash", "Anthropic")
+        }
+    }
+
     public func loginScript() async -> String {
-        await script(running: loginCommand, ending: "Listo. Vuelve a Quota para ver tu cuota.")
+        "#!/bin/sh\nclear\n" + (await usingTool(loginCommand, ending: Self.loginEnding))
     }
 
     public func updateScript() async -> String {
-        await script(running: updateCommand, ending: "Listo. Vuelve a Quota. Si sigue sin leer tu cuota, espera su próxima versión.")
+        "#!/bin/sh\nclear\n" + (await usingTool(updateCommand, ending: "Listo. Vuelve a Quota. Si sigue sin leer tu cuota, espera su próxima versión."))
     }
 
-    /// A shell script with the same PATH that finds the CLI.
-    private func script(running command: String, ending: String) async -> String {
+    /// Installs the CLI and signs in. The installer runs with the user's own PATH, which it fixes when it has to.
+    public func installScript() async -> String {
+        """
+        #!/bin/sh
+        clear
+        printf 'Instalando \(toolName) con el instalador oficial de \(installer.maker).\\nGuía: \(installPage.absoluteString)\\n\\n'
+        installer=$(curl -fsSL \(installer.url)) && \(installer.run) -c "$installer" || {
+          printf '\\nNo se pudo instalar. Revisa tu conexión y prueba de nuevo desde Quota.\\n'
+          exit 1
+        }
+        printf '\\nAhora inicia sesión con tu cuenta de \(name).\\n\\n'
+
+        """ + (await usingTool(loginCommand, ending: Self.loginEnding))
+    }
+
+    private static let loginEnding = "Listo. Vuelve a Quota para ver tu cuota."
+
+    /// Runs a command of the CLI with the same PATH that finds it.
+    private func usingTool(_ command: String, ending: String) async -> String {
         let path = await CommandLineTool.searchPath.value.replacingOccurrences(of: "'", with: "'\\''")
         return """
-        #!/bin/sh
         export PATH='\(path)'
-        clear
         if \(command); then printf '\\n\(ending)\\n'; fi
 
         """
@@ -81,7 +104,7 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
     public var installPage: URL {
         switch self {
         case .chatGPT: URL(string: "https://developers.openai.com/codex/cli")!
-        case .claude: URL(string: "https://code.claude.com/docs/en/setup")!
+        case .claude: URL(string: "https://code.claude.com/docs/es/setup")!
         }
     }
 

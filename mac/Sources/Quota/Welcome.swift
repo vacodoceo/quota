@@ -220,7 +220,7 @@ struct WelcomeView: View {
             // Notices by itself what gets installed or signed in meanwhile.
             while step == .accounts, !Task.isCancelled {
                 await store.refreshBroken()
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: store.retryPause)
             }
         }
     }
@@ -442,15 +442,9 @@ private struct AccountRow: View {
                     chip("Sí lo uso", isMain: false) { store.toggle(provider) }
                 } else {
                     switch problem {
-                    case .missingTool:
-                        notUsed
-                        chip("Instalar") { NSWorkspace.shared.open(provider.installPage) }
-                    case .signedOut:
-                        notUsed
-                        chip("Conectar") { Task { await provider.signIn() } }
-                    case .unexpected:
-                        notUsed
-                        chip("Actualizar") { updater.fix(provider) }
+                    case .missingTool: solve("Instalar")
+                    case .signedOut: solve("Conectar")
+                    case .unexpected: solve("Actualizar")
                     case .failed: notUsed
                     case .busy, nil:
                         if let limit = usage?.keyLimit { Text(Copy.percent(limit.remainingPercent)).themeFont(13, .semibold).monospacedDigit() }
@@ -467,6 +461,7 @@ private struct AccountRow: View {
 
     private func detail(isHidden: Bool) -> String {
         if isHidden { return "No lo usas" }
+        if store.isFollowing(provider) { return Copy.waiting }
         return switch store.problems[provider] {
         case .missingTool: "Falta \(provider.toolName)"
         case .signedOut: "Falta iniciar sesión"
@@ -474,6 +469,12 @@ private struct AccountRow: View {
         case .failed: "No pude leerlo. Reintentando…"
         case .busy, nil: store.usages[provider] != nil ? "Conectado con \(provider.toolName)" : store.problems[provider] == nil ? "Revisando…" : "El dato llega en unos minutos"
         }
+    }
+
+    @ViewBuilder private func solve(_ title: String) -> some View {
+        let isFollowing = store.isFollowing(provider)
+        if !isFollowing { notUsed }
+        chip(title, isMain: !isFollowing) { store.solve(provider, with: updater) }
     }
 
     /// The last one always stays, and a missing one already hides by itself.

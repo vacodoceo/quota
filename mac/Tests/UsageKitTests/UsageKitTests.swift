@@ -224,3 +224,22 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
     #expect(usage.tightestLimit == nil)
     #expect(Suggestion.best(in: [.claude: usage], now: now) == nil)
 }
+
+@Test(arguments: Provider.allCases)
+func scriptsAreValidShell(provider: Provider) async throws {
+    let install = await provider.installScript()
+    let scripts = [install, await provider.loginScript(), await provider.updateScript()]
+    for script in scripts {
+        #expect(script.hasPrefix("#!/bin/sh\n"))
+        let shell = Process()
+        shell.executableURL = URL(filePath: "/bin/sh")
+        shell.arguments = ["-n", "-c", script]
+        try shell.run()
+        shell.waitUntilExit()
+        #expect(shell.terminationStatus == 0)
+    }
+    // The installer has to see the user's own PATH, or it won't add the CLI to it.
+    let installer = try #require(install.range(of: "install.sh"))
+    let path = try #require(install.range(of: "export PATH"))
+    #expect(installer.lowerBound < path.lowerBound)
+}

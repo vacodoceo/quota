@@ -13,12 +13,16 @@ extension Provider {
         }
     }
 
-    /// Signs in to the CLI in a Terminal window, where the user can follow it.
-    @MainActor
-    func signIn() async { openInTerminal(await loginScript(), title: "Iniciar sesión en \(name)") }
+    // These run in a Terminal window, where the user can follow them.
 
     @MainActor
-    func updateTool() async { openInTerminal(await updateScript(), title: "Actualizar \(toolName)") }
+    fileprivate func installTool() async { openInTerminal(await installScript(), title: "Instalar \(toolName)") }
+
+    @MainActor
+    fileprivate func signIn() async { openInTerminal(await loginScript(), title: "Iniciar sesión en \(name)") }
+
+    @MainActor
+    fileprivate func updateTool() async { openInTerminal(await updateScript(), title: "Actualizar \(toolName)") }
 
     @MainActor
     private func openInTerminal(_ content: String, title: String) {
@@ -30,5 +34,20 @@ extension Provider {
         } catch {
             NSWorkspace.shared.open(installPage)
         }
+    }
+}
+
+extension UsageStore {
+    /// Starts what the user has to finish for Quota to read a provider, and stays alert to it.
+    func solve(_ provider: Provider, with updater: Updater) {
+        switch problems[provider] {
+        case .missingTool: Task { await provider.installTool() }
+        case .signedOut: Task { await provider.signIn() }
+        case .unexpected:
+            if updater.hasNewVersion { return updater.check() }
+            Task { await provider.updateTool() }
+        case .busy, .failed, nil: return
+        }
+        follow(provider)
     }
 }

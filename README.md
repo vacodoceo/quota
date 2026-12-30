@@ -23,7 +23,7 @@ curl -fsSL https://github.com/vacodoceo/quota/raw/main/install.sh | sh
 
 Descarga [la última versión](https://github.com/vacodoceo/quota/releases/latest), la deja en Aplicaciones y la abre. La primera vez te recibe una ventana para elegir tu estilo, conectar tus cuentas y activar las mascotas y los avisos. Después vive en la barra de menú.
 
-**Necesitas** macOS 14 o superior y [Claude Code](https://github.com/anthropics/claude-code) o [Codex](https://github.com/openai/codex) con la sesión de tu suscripción iniciada. Quota les pregunta el uso, sin pedirte claves ni leer tokens.
+**Necesitas** macOS 14 o superior y [Claude Code](https://github.com/anthropics/claude-code) o [Codex](https://github.com/openai/codex) con la sesión de tu suscripción iniciada. Si te falta algo, Quota te ayuda a instalarlo y a iniciar sesión. Les pregunta el uso, sin pedirte claves ni leer tokens.
 
 <details>
 <summary>Instalarla a mano o compilarla</summary>

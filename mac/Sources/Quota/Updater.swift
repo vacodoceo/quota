@@ -1,7 +1,6 @@
 import AppKit
 import Observation
 import Sparkle
-import UsageKit
 
 /// Installs new releases by itself. Each one is signed with a key that only its author has.
 @MainActor
@@ -34,11 +33,6 @@ final class Updater: NSObject, SPUUpdaterDelegate {
         // It ignores anyone who asks while it is busy, as it is right after opening.
         while controller.updater.sessionInProgress { try? await Task.sleep(for: .seconds(1)) }
         if isAutomatic { controller.updater.checkForUpdatesInBackground() } else { controller.updater.checkForUpdateInformation() }
-    }
-
-    /// Updates whichever is behind when Quota can't read a CLI.
-    func fix(_ provider: Provider) {
-        if hasNewVersion { check() } else { Task { await provider.updateTool() } }
     }
 
     // Sparkle calls its delegate on the main thread.

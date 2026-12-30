@@ -26,6 +26,7 @@ final class UsageStore {
     private static let staleAfter: TimeInterval = 5 * 60
     /// How long to leave a provider alone after it says it is being asked too often.
     private static let busyPause: TimeInterval = 20 * 60
+    private static let followsFor: TimeInterval = 10 * 60
 
     private(set) var usages: [Provider: Usage]
     /// Why the last read failed. The previous usage stays.
@@ -34,6 +35,8 @@ final class UsageStore {
     private(set) var updatedAt: Date?
     private(set) var isRefreshing = false
     private var choices: [Provider: Bool] = [:]
+    /// The ones the user is fixing in the Terminal.
+    private var followed: [Provider: Date] = [:]
 
     @ObservationIgnored var onAlerts: ([QuotaAlert]) -> Void = { _ in }
     @ObservationIgnored var onUnexpectedAnswer: () -> Void = {}
@@ -115,6 +118,25 @@ final class UsageStore {
         let broken = problems.filter { $0.value != .busy }.keys
         if !broken.isEmpty { await refresh(only: Set(broken)) }
     }
+
+    func isFollowing(_ provider: Provider) -> Bool { followed[provider] != nil }
+
+    /// Reads a provider every few seconds until it works, or until the user seems to have given up.
+    func follow(_ provider: Provider) {
+        let isFollowed = isFollowing(provider)
+        followed[provider] = .now + Self.followsFor
+        guard !isFollowed else { return }
+        Task {
+            while let end = followed[provider], end > .now, !isHidden(provider), !isConnected(provider) {
+                try? await Task.sleep(for: retryPause)
+                await refresh(only: [provider])
+            }
+            followed[provider] = nil
+        }
+    }
+
+    /// An answer that can't be read did reach the provider, which limits how often it can be asked.
+    var retryPause: Duration { .seconds(problems.values.contains(.unexpected) ? 20 : 4) }
 
     /// `isForced` also asks the providers that wanted a pause.
     func refresh(isForced: Bool = false, only chosen: Set<Provider>? = nil) async {

@@ -37,6 +37,8 @@ enum Copy {
             : ("Actualiza \(provider.toolName)", "Quota no entendió su respuesta")
     }
 
+    static let waiting = "Termina en la Terminal…"
+
     static func renewal(on date: Date?, now: Date) -> String {
         guard let date else { return "Sin fecha de renovación" }
         return date > now ? "Se renueva \(moment(date))" : "Ya se renovó"

@@ -138,20 +138,23 @@ private struct ProviderSection: View {
 
             switch store.problems[provider] {
             case .missingTool:
-                Row(symbol: .install, provider: provider, title: "Falta \(provider.toolName)", detail: "Quota lee tu cuota desde ahí") {
-                    chip("Instalar") { NSWorkspace.shared.open(provider.installPage) }
+                Row(symbol: .install, provider: provider, title: "Falta \(provider.toolName)", detail: waiting ?? "Se instala en la Terminal") {
+                    HStack(spacing: 6) {
+                        if waiting == nil { chip("Guía", isMain: false) { NSWorkspace.shared.open(provider.installPage) } }
+                        solve("Instalar")
+                    }
                 }
             case .signedOut:
-                Row(symbol: .signIn, provider: provider, title: "Sin sesión", detail: "En \(provider.toolName)") {
+                Row(symbol: .signIn, provider: provider, title: "Sin sesión", detail: waiting ?? "En \(provider.toolName)") {
                     HStack(spacing: 6) {
-                        notUsed
-                        chip("Conectar") { Task { await provider.signIn() } }
+                        if waiting == nil { notUsed }
+                        solve("Conectar")
                     }
                 }
             case .unexpected:
                 let update = Copy.update(provider, isQuotaOutdated: updater.hasNewVersion)
-                Row(symbol: .install, provider: provider, title: update.title, detail: update.detail) {
-                    chip("Actualizar") { updater.fix(provider) }
+                Row(symbol: .install, provider: provider, title: update.title, detail: waiting ?? update.detail) {
+                    solve("Actualizar")
                 }
             case .busy:
                 Text(Copy.busy(provider, readAt: store.readAt[provider]))
@@ -202,6 +205,12 @@ private struct ProviderSection: View {
                 }
             }
         }
+    }
+
+    private var waiting: String? { store.isFollowing(provider) ? Copy.waiting : nil }
+
+    private func solve(_ title: String) -> some View {
+        chip(title, isMain: waiting == nil) { store.solve(provider, with: updater) }
     }
 
     @ViewBuilder private var notUsed: some View {
