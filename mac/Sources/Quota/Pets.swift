@@ -69,8 +69,10 @@ final class Pets {
     // MARK: - Jumps
 
     /// Points per second squared. The same for every hop, which is what makes them look heavy.
-    private static let gravity = 5200.0
-    private static let hopLength = 230.0
+    private static let gravity = 9000.0
+    private static let hopLength = 300.0
+    /// Nobody wants to wait for them, however wide the screen is.
+    private static let mostHops = 2.0
 
     /// Shows them jumping out of a spot on the screen, down to where they live.
     func show(from spot: NSRect) async {
@@ -102,7 +104,7 @@ final class Pets {
     }
 
     private static func hops(from start: NSPoint, to end: NSPoint) -> [NSPoint] {
-        let count = Int((abs(end.x - start.x) / hopLength).rounded(.up))
+        let count = Int(min(mostHops, (abs(end.x - start.x) / hopLength).rounded(.up)))
         guard count > 0 else { return [] }
         return (1...count).map { NSPoint(x: start.x + (end.x - start.x) * Double($0) / Double(count), y: end.y) }
     }
@@ -113,14 +115,14 @@ final class Pets {
         popover?.close()
         state.isJumping = true
         window.ignoresMouseEvents = true
-        withAnimation(.easeOut(duration: 0.16)) { state.squash = 1 }
-        try? await Task.sleep(for: .seconds(0.18))
+        withAnimation(.easeOut(duration: 0.09)) { state.squash = 1 }
+        try? await Task.sleep(for: .seconds(0.1))
         for point in points {
             withAnimation(.easeOut(duration: 0.08)) { state.squash = -0.6 }
             await hop(window, to: point)
             // Each landing is the crouch of the next hop.
-            withAnimation(.easeOut(duration: 0.06)) { state.squash = 1 }
-            try? await Task.sleep(for: .seconds(0.09))
+            withAnimation(.easeOut(duration: 0.04)) { state.squash = 1 }
+            try? await Task.sleep(for: .seconds(0.05))
         }
         withAnimation(.spring(duration: 0.45, bounce: 0.6)) { state.squash = 0 }
         window.ignoresMouseEvents = false
@@ -129,7 +131,7 @@ final class Pets {
 
     private func hop(_ window: NSWindow, to end: NSPoint) async {
         let start = window.frame.origin
-        let top = max(start.y, end.y) + 75
+        let top = max(start.y, end.y) + 100
         let rising = (2 * (top - start.y) / Self.gravity).squareRoot()
         let duration = rising + (2 * (top - end.y) / Self.gravity).squareRoot()
         let clock = ContinuousClock()
