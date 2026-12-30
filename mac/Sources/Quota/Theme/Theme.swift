@@ -100,6 +100,23 @@ struct RoughRectangle: Shape {
     }
 }
 
+/// A small pill traced by hand in one stroke. `RoughRectangle` turns into a stain at this size.
+struct RoughCapsule: Shape {
+    func path(in rect: CGRect) -> Path {
+        func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height) }
+        return Path { path in
+            path.move(to: at(0.27, 0.07))
+            path.addQuadCurve(to: at(0.74, 0.04), control: at(0.5, 0.02))
+            path.addCurve(to: at(0.98, 0.52), control1: at(0.9, 0.05), control2: at(0.985, 0.24))
+            path.addCurve(to: at(0.72, 0.96), control1: at(0.975, 0.8), control2: at(0.88, 0.95))
+            path.addQuadCurve(to: at(0.28, 0.95), control: at(0.5, 0.99))
+            path.addCurve(to: at(0.02, 0.5), control1: at(0.11, 0.95), control2: at(0.02, 0.76))
+            path.addCurve(to: at(0.27, 0.07), control1: at(0.02, 0.23), control2: at(0.12, 0.08))
+            path.closeSubpath()
+        }
+    }
+}
+
 /// A rectangle whose corners are cut in steps, like a sprite.
 struct PixelRectangle: Shape {
     let step: CGFloat

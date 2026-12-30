@@ -26,14 +26,28 @@ struct Switch: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        // Pixel and hand-drawn corners need straight sides to hold the knob.
-        let isRound = theme.style != .bitbot && theme.style != .doodle
-        theme.shape(isRound ? 9 : 4).fill(theme.ink.opacity(isOn ? 0.85 : 0.18))
+        track
             .frame(width: 32, height: 18)
-            .overlay(alignment: isOn ? .trailing : .leading) {
-                theme.shape(isRound ? 6 : 2).fill(theme.surface).frame(width: 12, height: 12).padding(3)
-            }
+            .overlay(alignment: isOn ? .trailing : .leading) { knob.frame(width: 12, height: 12).padding(3) }
             .animation(.snappy(duration: 0.2), value: isOn)
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var track: some View {
+        if theme.style == .doodle {
+            RoughCapsule().fill(isOn ? theme.ink : theme.surface)
+                .overlay { RoughCapsule().stroke(theme.ink, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round)) }
+        } else {
+            // Pixel corners need straight sides to hold the knob.
+            theme.shape(theme.style == .bitbot ? 4 : 9).fill(theme.ink.opacity(isOn ? 0.85 : 0.18))
+        }
+    }
+
+    @ViewBuilder private var knob: some View {
+        if theme.style == .doodle {
+            Ellipse().fill(isOn ? theme.surface : theme.ink).frame(width: 10.5, height: 9.5).rotationEffect(.degrees(-25))
+        } else {
+            theme.shape(theme.style == .bitbot ? 2 : 6).fill(theme.surface)
+        }
     }
 }
