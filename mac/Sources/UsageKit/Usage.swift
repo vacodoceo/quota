@@ -20,6 +20,22 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    public var homePage: URL {
+        switch self {
+        case .chatGPT: URL(string: "https://chatgpt.com")!
+        case .claude: URL(string: "https://claude.ai")!
+        }
+    }
+
+    /// Bundle identifiers of the desktop apps, the preferred one first.
+    public var desktopApps: [String] {
+        switch self {
+        // ChatGPT with Codex, and the older ChatGPT.
+        case .chatGPT: ["com.openai.codex", "com.openai.chat"]
+        case .claude: ["com.anthropic.claudefordesktop"]
+        }
+    }
+
     /// The CLI that reports the usage.
     public var toolName: String {
         switch self {

@@ -53,7 +53,8 @@ final class Pets {
         handle.onHover = { [weak self] in self?.hover($0) }
         handle.onDrag = { [weak self] in self?.hideBubble() }
         handle.onDrop = { [weak self] in self?.drop() }
-        handle.onClick = { [weak self] in self?.openPanel(from: $0) }
+        handle.onClick = { [weak self] in self?.openApp(of: $0) }
+        handle.onOpenPanel = { [weak self] in self?.openPanel(from: $0) }
         window.contentView = handle
         self.window = window
         settle(animated: false)
@@ -118,6 +119,17 @@ final class Pets {
         bubble = nil
     }
 
+    /// Opens the desktop app or, without it, the web.
+    private func openApp(of provider: Provider) {
+        hideBubble()
+        let workspace = NSWorkspace.shared
+        if let app = provider.desktopApps.lazy.compactMap({ workspace.urlForApplication(withBundleIdentifier: $0) }).first {
+            workspace.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            workspace.open(provider.homePage)
+        }
+    }
+
     private func openPanel(from view: NSView) {
         hideBubble()
         if let popover, popover.isShown { return popover.close() }
@@ -157,11 +169,21 @@ private final class PetsState {
 
 /// Tells clicks from drags and follows the pointer, even when another app is active.
 private final class PetsHandle: NSView {
-    var providers: [Provider] = []
+    var providers: [Provider] = [] {
+        didSet {
+            setAccessibilityCustomActions(providers.map { provider in
+                NSAccessibilityCustomAction(name: "Abrir \(provider.name)") { [weak self] in
+                    self?.onClick(provider)
+                    return true
+                }
+            })
+        }
+    }
     var onHover: (Provider?) -> Void = { _ in }
     var onDrag: () -> Void = {}
     var onDrop: () -> Void = {}
-    var onClick: (NSView) -> Void = { _ in }
+    var onClick: (Provider) -> Void = { _ in }
+    var onOpenPanel: (NSView) -> Void = { _ in }
 
     private struct Press {
         let pointer, origin: NSPoint
@@ -189,15 +211,17 @@ private final class PetsHandle: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func accessibilityPerformPress() -> Bool {
-        onClick(self)
+        onOpenPanel(self)
         return true
     }
 
-    override func mouseMoved(with event: NSEvent) {
+    private func provider(at event: NSEvent) -> Provider? {
         let position = convert(event.locationInWindow, from: nil).x / bounds.width
         let index = Int(position * CGFloat(providers.count))
-        onHover(providers.indices.contains(index) ? providers[index] : nil)
+        return providers.indices.contains(index) ? providers[index] : nil
     }
+
+    override func mouseMoved(with event: NSEvent) { onHover(provider(at: event)) }
 
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
     override func mouseExited(with event: NSEvent) { onHover(nil) }
@@ -222,15 +246,21 @@ private final class PetsHandle: NSView {
     override func mouseUp(with event: NSEvent) {
         guard let press else { return }
         self.press = nil
-        press.isDragging ? onDrop() : onClick(self)
+        if press.isDragging {
+            onDrop()
+        } else if let provider = provider(at: event) {
+            onClick(provider)
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
         let menu = NSMenu()
+        menu.addItem(withTitle: "Ver cuota", action: #selector(openPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Esconder mascotas", action: #selector(hidePets), keyEquivalent: "").target = self
         NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 
+    @objc private func openPanel() { onOpenPanel(self) }
     @objc private func hidePets() { Preferences.showsPets = false }
 }
 

@@ -96,7 +96,7 @@ La primera vez, el panel te ofrece activarlos: aprieta **Activar** y Quota te ll
 
 <br>
 
-Se prenden en el panel. Cerca de un borde se anclan. Al pasar el mouse muestran la cuota, con un clic abren el panel y con clic derecho se esconden.
+Se prenden en el panel. Cerca de un borde se anclan. Al pasar el mouse muestran la cuota. Con un clic abren Claude o ChatGPT: la app de escritorio si la tienes, o la web. Con clic derecho puedes ver el panel de cuota o esconderlas.
 
 </details>
 

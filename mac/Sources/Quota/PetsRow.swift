@@ -8,7 +8,7 @@ struct PetsRow: View {
         VStack(spacing: 0) {
             Hairline()
             Button { showsPets.toggle() } label: {
-                Row(symbol: .pets, title: "Mascotas en la pantalla", detail: "Flotan sobre tus apps") {
+                Row(symbol: .pets, title: "Mascotas en la pantalla", detail: "Haz clic en una para abrir su app") {
                     Switch(isOn: showsPets)
                 }
                 .contentShape(.rect)
