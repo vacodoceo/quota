@@ -29,7 +29,7 @@ main() {
   rm -rf "$APPS/Quota.app"
   mv "$folder/Quota.app" "$APPS/"
   open "$APPS/Quota.app"
-  echo "Listo. Quota ya está abierta: vive en la barra de menú, arriba a la derecha."
+  echo "Listo."
 }
 
 main
