@@ -9,7 +9,7 @@ const DAY_MS = 86_400_000
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 const LIMIT_LINE = /^Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?: · resets (.+))?$/
-const RESET_TEXT = /^(?:([A-Z][a-z]{2}) (\d{1,2})(?:,? at|,) )?(\d{1,2})(?::(\d{2}))?(am|pm) \((.+)\)$/
+const RESET_TEXT = /^(?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,? at|,) )?(\d{1,2})(?::(\d{2}))?(am|pm) \((.+)\)$/
 
 function wallClock(date, timeZone) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -35,12 +35,13 @@ function zonedToUtc(year, month, day, hour, minute, timeZone) {
   return new Date(utc)
 }
 
-// The CLI prints resets without a year ("Dec 29 at 3pm") or, sometimes, without a date ("3pm").
+// The CLI prints the year only when it isn't the current one ("Dec 29 at 3pm", "Jan 6, 2027 at 5am") and, sometimes, no
+// date at all ("3pm").
 export function parseReset(text, now = new Date()) {
   const match = text?.match(RESET_TEXT)
   if (!match) return null
 
-  const [, monthName, day, hourText, minuteText, meridiem, timeZone] = match
+  const [, monthName, day, year, hourText, minuteText, meridiem, timeZone] = match
   const hour = (Number(hourText) % 12) + (meridiem === 'pm' ? 12 : 0)
   const minute = Number(minuteText ?? 0)
 
@@ -48,6 +49,7 @@ export function parseReset(text, now = new Date()) {
     const today = wallClock(now, timeZone)
     if (monthName) {
       const month = MONTHS.indexOf(monthName.toLowerCase())
+      if (year) return zonedToUtc(Number(year), month, Number(day), hour, minute, timeZone).toISOString()
       const thisYear = zonedToUtc(today.year, month, Number(day), hour, minute, timeZone)
       if (thisYear >= now - DAY_MS) return thisYear.toISOString()
       return zonedToUtc(today.year + 1, month, Number(day), hour, minute, timeZone).toISOString()

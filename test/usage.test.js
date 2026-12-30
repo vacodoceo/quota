@@ -33,6 +33,7 @@ test('fails when claude prints no limits', () => {
 
 test('parses resets across the year, without a date and with minutes', () => {
   assert.equal(parseReset('Jan 2 at 5am (America/Santiago)', NOW), '2027-01-02T08:00:00.000Z')
+  assert.equal(parseReset('Jan 6, 2027 at 5am (America/Santiago)', NOW), '2027-01-06T08:00:00.000Z')
   assert.equal(parseReset('3:59pm (America/Santiago)', NOW), '2026-12-29T18:59:00.000Z')
   assert.equal(parseReset('5am (America/Santiago)', NOW), '2026-12-30T08:00:00.000Z')
   assert.equal(parseReset('12am (UTC)', NOW), '2026-12-30T00:00:00.000Z')

@@ -47,6 +47,7 @@ private let now = date("2026-12-29T14:00:00Z")
     ("3:59pm (America/Santiago)", "2026-12-29T18:59:00Z"),
     ("5am (America/Santiago)", "2026-12-30T08:00:00Z"),
     ("12am (UTC)", "2026-12-30T00:00:00Z"),
+    ("Jan 6, 2027 at 5am (America/Santiago)", "2027-01-06T08:00:00Z"),
 ])
 func parsesClaudeResets(text: String, expected: String) {
     #expect(ClaudeUsage.parseReset(text, now: now) == date(expected))

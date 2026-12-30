@@ -41,26 +41,31 @@ enum ClaudeUsage {
         return Usage(limits: limits, freeResets: nil)
     }
 
-    /// The CLI prints resets without a year ("Dec 29 at 3pm") or, sometimes, without a date ("3pm").
+    /// The CLI prints the year only when it isn't the current one ("Dec 29 at 3pm", "Jan 6, 2027 at 5am") and, sometimes,
+    /// no date at all ("3pm").
     static func parseReset(_ text: String, now: Date) -> Date? {
-        let pattern = /(?:([A-Z][a-z]{2}) (\d{1,2})(?:,? at|,) )?(\d{1,2})(?::(\d{2}))?(am|pm) \((.+)\)/
+        let pattern = /(?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,? at|,) )?(\d{1,2})(?::(\d{2}))?(am|pm) \((.+)\)/
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
         guard let match = text.wholeMatch(of: pattern),
-              let hour = Int(match.3),
-              let timeZone = TimeZone(identifier: String(match.6))
+              let hour = Int(match.4),
+              let timeZone = TimeZone(identifier: String(match.7))
         else { return nil }
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         var components = calendar.dateComponents([.year, .month, .day], from: now)
-        components.hour = hour % 12 + (match.5 == "pm" ? 12 : 0)
-        components.minute = match.4.flatMap { Int($0) } ?? 0
+        components.hour = hour % 12 + (match.6 == "pm" ? 12 : 0)
+        components.minute = match.5.flatMap { Int($0) } ?? 0
 
         if let monthName = match.1, let day = match.2.flatMap({ Int($0) }) {
             guard let month = months.firstIndex(of: String(monthName)) else { return nil }
             components.month = month + 1
             components.day = day
+            if let year = match.3.flatMap({ Int($0) }) {
+                components.year = year
+                return calendar.date(from: components)
+            }
             guard let date = calendar.date(from: components) else { return nil }
             return date >= now.addingTimeInterval(-86400) ? date : calendar.date(byAdding: .year, value: 1, to: date)
         }
