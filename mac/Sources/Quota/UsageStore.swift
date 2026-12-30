@@ -54,6 +54,17 @@ final class UsageStore {
         Provider.inUse(choices: choices, missingTools: Set(problems.filter { $0.value == .missingTool }.keys))
     }
 
+    /// The user said they don't use it.
+    func isHidden(_ provider: Provider) -> Bool { choices[provider] == false }
+
+    func isConnected(_ provider: Provider) -> Bool {
+        switch problems[provider] {
+        case nil: usages[provider] != nil
+        case .busy: true
+        case .missingTool, .signedOut, .failed: false
+        }
+    }
+
     /// The last one always stays.
     func toggle(_ provider: Provider) {
         let isShown = providers.contains(provider)

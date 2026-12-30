@@ -172,7 +172,18 @@ struct WelcomeView: View {
 
     private var step: WelcomeStep { progress.step }
     private var style: BuddyStyle { buddy.style(on: .now) }
-    private var areAllConnected: Bool { Provider.allCases.allSatisfy { store.usages[$0] != nil && store.problems[$0] ?? .busy == .busy } }
+    private var connected: [Provider] { Provider.allCases.filter { !store.isHidden($0) && store.isConnected($0) } }
+    private var pending: [Provider] { Provider.allCases.filter { !store.isHidden($0) && !store.isConnected($0) } }
+    /// Without any account there is nothing to show. A failed read doesn't count, since the user can't fix it.
+    private var canContinue: Bool {
+        step != .accounts || !connected.isEmpty || pending.contains { if case .failed = store.problems[$0] { true } else { false } }
+    }
+
+    private var accountsHint: String? {
+        if pending.isEmpty { return nil }
+        if canContinue { return "¿Usas solo una? Sigue con esa. La otra la puedes conectar después." }
+        return pending.contains { store.problems[$0] == nil } ? nil : "Conecta al menos una para seguir."
+    }
 
     var body: some View {
         let theme = Theme(style: style, isDark: colorScheme == .dark)
@@ -208,7 +219,7 @@ struct WelcomeView: View {
     private var title: String {
         switch step {
         case .style: "Hola, esto es Quota"
-        case .accounts: areAllConnected ? "Tus cuentas están conectadas" : "Conecta tus cuentas"
+        case .accounts: !pending.isEmpty ? "Conecta tus cuentas" : connected.count == 1 ? "Tu cuenta está conectada" : "Tus cuentas están conectadas"
         case .pets: "¿Quieres mascotas en la pantalla?"
         case .alerts: "¿Quieres que te avise?"
         case .home: "Quota vive aquí arriba"
@@ -249,6 +260,7 @@ struct WelcomeView: View {
                         .frame(width: 104, height: 104)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background { TileBackground(tint: provider.tint) }
+                        .opacity(store.isHidden(provider) ? 0.35 : 1)
                 }
             }
         case .pets: PetsScene(style: style, providers: store.providers, arePetsOut: arePetsOut, spot: $petsSpot)
@@ -272,10 +284,9 @@ struct WelcomeView: View {
         case .accounts:
             VStack(spacing: 8) {
                 ForEach(Provider.allCases) { AccountRow(provider: $0, store: store) }
-                Text("¿Usas solo una? Sigue con esa. La otra la puedes conectar después.")
+                Text(accountsHint ?? " ")
                     .themeFont(11).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 2)
-                    .opacity(areAllConnected ? 0 : 1)
-                    .accessibilityHidden(areAllConnected)
+                    .accessibilityHidden(accountsHint == nil)
             }
         case .pets:
             Button(action: togglePets) {
@@ -334,6 +345,7 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(ThemedButton(isMain: !isSkipping))
                 .keyboardShortcut(isSkipping ? nil : .defaultAction)
+                .disabled(!canContinue)
             }
             .overlay {
                 HStack(spacing: 6) {
@@ -413,7 +425,7 @@ private struct AccountRow: View {
     var body: some View {
         let usage = store.usages[provider]
         let problem = store.problems[provider]
-        let isHidden = !store.providers.contains(provider) && problem != .missingTool
+        let isHidden = store.isHidden(provider)
         Row(symbol: problem == .missingTool ? .install : .signIn, provider: provider, title: provider.name, detail: detail(isHidden: isHidden)) {
             HStack(spacing: 6) {
                 if isHidden {
@@ -465,6 +477,7 @@ private struct AccountRow: View {
 private struct ThemedButton: ButtonStyle {
     let isMain: Bool
     @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -474,6 +487,7 @@ private struct ThemedButton: ButtonStyle {
             .frame(minWidth: 84)
             .frame(height: 32)
             .background(theme.ink.opacity((isMain ? 0.88 : 0.08) * (configuration.isPressed ? 0.8 : 1)), in: theme.shape(8))
+            .opacity(isEnabled ? 1 : 0.3)
             .contentShape(.rect)
     }
 }
