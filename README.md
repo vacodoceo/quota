@@ -10,15 +10,28 @@ Cuánta cuota te queda en ChatGPT (Codex) y Claude, cuándo se renueva y cuál c
 
 Necesitas macOS 14 y las CLI de [Codex](https://github.com/openai/codex) y [Claude Code](https://github.com/anthropics/claude-code) con la sesión de tu suscripción iniciada: Quota les pregunta el uso a ellas, sin pedirte claves ni leer tokens. Si usas solo una, Quota se adapta.
 
+Pega esto en la Terminal, o pásaselo a tu agente:
+
+```bash
+curl -fsSL -o /tmp/Quota.zip https://github.com/vacodoceo/quota/releases/latest/download/Quota.zip && ditto -x -k /tmp/Quota.zip /Applications && open /Applications/Quota.app
+```
+
+Después haz clic en los personajes de la barra de menú y aprieta **Activar** para recibir los avisos. Ese permiso lo tienes que dar tú. Quota se actualiza sola.
+
+<details>
+<summary>Instalarla a mano o compilarla</summary>
+
 1. Descarga `Quota.zip` desde [Releases](https://github.com/vacodoceo/quota/releases/latest), descomprímelo y mueve `Quota.app` a Aplicaciones.
 2. Ábrela. macOS la va a bloquear, porque no está notarizada por Apple.
 3. Ve a **Ajustes del Sistema → Privacidad y seguridad** y elige **Abrir igualmente**.
 
-O compílala tú, con Xcode instalado:
+Para compilarla, con Xcode instalado:
 
 ```bash
 ./mac/build-app.sh --install
 ```
+
+</details>
 
 ## Cómo funciona
 
