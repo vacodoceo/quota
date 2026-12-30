@@ -1,22 +1,31 @@
+<div align="center">
+
+<img src="docs/icon.png" width="96" alt="">
+
 # Quota
 
-Cuánta cuota te queda en ChatGPT (Codex) y Claude, cuándo se renueva y cuál conviene usar primero, en la barra de menú de tu Mac.
+[Instalar](#instalar) · [Personajes](#personajes) · [Cómo funciona](#cómo-funciona) · [Dashboard web](#dashboard-web)
 
-![Los cinco temas, en claro y oscuro](docs/characters.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.webp">
+  <img src="docs/hero-light.webp" alt="Sabe cuánto te queda. Tu cuota de Claude y ChatGPT, en la barra de menú de tu Mac.">
+</picture>
 
-<img src="docs/panel.png" width="360" alt="El panel de Quota con el selector de personajes">
+</div>
 
 ## Instalar
-
-Necesitas macOS 14 y las CLI de [Codex](https://github.com/openai/codex) y [Claude Code](https://github.com/anthropics/claude-code) con la sesión de tu suscripción iniciada: Quota les pregunta el uso a ellas, sin pedirte claves ni leer tokens. Si usas solo una, Quota se adapta.
 
 Pega esto en la Terminal, o pásaselo a tu agente:
 
 ```bash
-curl -fsSL -o /tmp/Quota.zip https://github.com/vacodoceo/quota/releases/latest/download/Quota.zip && ditto -x -k /tmp/Quota.zip /Applications && open /Applications/Quota.app
+curl -fsSLo /tmp/Quota.zip https://github.com/vacodoceo/quota/releases/latest/download/Quota.zip &&
+  ditto -x -k /tmp/Quota.zip /Applications &&
+  open /Applications/Quota.app
 ```
 
-Después haz clic en los personajes de la barra de menú y aprieta **Activar** para recibir los avisos. Ese permiso lo tienes que dar tú. Quota se actualiza sola.
+Después haz clic en los personajes de la barra de menú y aprieta **Activar** para recibir los avisos. Ese permiso lo tienes que dar tú.
+
+**Necesitas** macOS 14 o superior y [Claude Code](https://github.com/anthropics/claude-code) o [Codex](https://github.com/openai/codex) con la sesión de tu suscripción iniciada. Quota les pregunta el uso, sin pedirte claves ni leer tokens.
 
 <details>
 <summary>Instalarla a mano o compilarla</summary>
@@ -33,29 +42,85 @@ Para compilarla, con Xcode instalado:
 
 </details>
 
+## Qué hace
+
+- **Muestra lo que te queda.** Los personajes de la barra se llenan según tu cuota y cierran los ojos cuando se acaba.
+- **Te dice cuál usar primero.** El panel marca la cuota que perderías si no la usas antes de que se renueve.
+- **Te avisa.** Al 20%, al 0% y cuando se renueva. Cada aviso se apaga por separado.
+- **Te acompaña.** Los personajes pueden flotar sobre tus apps como mascotas. Arrástralos adonde quieras.
+- **Se adapta.** Si usas solo Claude o solo ChatGPT, muestra solo ese.
+- **Se actualiza sola.**
+
+## Personajes
+
+Cada uno cambia toda la app: tipografía, íconos, colores y formas. Elige uno en **Más** (⌘K), o "Al azar" para tener uno distinto cada día.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/themes-dark.webp">
+  <img src="docs/themes-light.webp" alt="Los cinco personajes: Mínimo, Garabato, Sticker, Mochi y Bitbots">
+</picture>
+
 ## Cómo funciona
 
-Se abre sola al iniciar el Mac; eso se cambia en el menú **Más** (⌘K). El menú se recorre con las flechas: Enter elige y Esc lo cierra.
+<details>
+<summary><b>Qué significa cada cosa</b></summary>
 
-En la barra aparecen dos personajes, ChatGPT y Claude, llenos hasta la cuota que les queda. El que tiene los ojos cerrados se quedó sin cuota. En el panel, "Aprovecha" marca el que conviene usar primero: no siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. Si da casi lo mismo, no marca ninguno. Además, todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
+<br>
 
-**Solo Claude o solo ChatGPT.** Quota muestra los servicios cuya CLI tengas instalada. Si tienes ambas y usas una, esconde la otra en **Más**, en la fila **Mostrar**: no la consulta ni te avisa de ella.
+Todos los porcentajes son lo que te queda. El "Límite de 5 horas" no es de un chat: es de toda la cuenta y parte con tu primer mensaje.
 
-**Personajes.** En **Más** (⌘K) eliges entre Mínimo, Garabato, Sticker, Mochi y Bitbots, o "Al azar", que cambia todos los días y pasa por todos antes de repetir. Cada uno trae su propio tema: tipografía, íconos, colores y formas.
+"Aprovecha" marca el servicio que conviene usar primero. No siempre es el que tiene más cuota, sino el que perdería más si no la usas antes de que se renueve. Si da casi lo mismo, no marca ninguno.
 
-**Mascotas en la pantalla.** Actívalas en el panel y los personajes flotan sobre todas tus apps. Arrástralos adonde quieras; cerca de un borde se anclan. Al pasar el mouse muestran la cuota, con un clic abren el panel y con clic derecho se esconden.
+Los resets gratis solo aparecen para Codex. Anthropic informa los de Claude únicamente a sus propias apps.
 
-**Lectura.** Quota consulta cada 10 minutos. Si Claude responde que le preguntan muy seguido, espera 20 minutos y mientras tanto muestra el último dato, con su hora.
+</details>
 
-**Avisos.** La primera vez, el panel te ofrece activarlos: aprieta **Activar** y Quota te lleva al permiso de macOS. Quota avisa cuando a un servicio le queda 20%, cuando llega a 0% y cuando se renueva. Cada aviso se apaga por separado en **Más**. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
+<details>
+<summary><b>Cada cuánto lee tu cuota</b></summary>
 
-**Versiones nuevas.** Quota busca una versión nueva cada día en este repo y la instala sola cuando no estás mirando el panel. En **Más** puedes apagar eso con **Automática**, o apretar **Buscar** para revisar al tiro. Cada versión va firmada y Quota rechaza las que no calzan con esa firma. De eso se encarga [Sparkle](https://sparkle-project.org).
+<br>
 
-**Resets gratis.** Solo muestra los de Codex, que se leen solos. Anthropic informa los de Claude únicamente a sus propias apps.
+Cada 10 minutos. Si Claude responde que le preguntan muy seguido, Quota espera 20 minutos y mientras tanto muestra el último dato, con su hora.
 
-Para publicar una versión, sube `VERSION` y `BUILD_NUMBER` en `mac/build-app.sh`, corre `./mac/build-app.sh --zip` y agrega `Quota.zip` y `appcast.xml` a un release `v<versión>`. Las apps instaladas se enteran por `appcast.xml`. La llave que firma está en el llavero de quien publica.
+</details>
 
-Está inspirada en [CodexBar](https://github.com/steipete/CodexBar), de Peter Steinberger, pero no usa su código. Los tests corren con `swift test` dentro de `mac`.
+<details>
+<summary><b>Avisos</b></summary>
+
+<br>
+
+La primera vez, el panel te ofrece activarlos: aprieta **Activar** y Quota te lleva al permiso de macOS. Las sesiones de 5 horas solo avisan su renovación si iban en la mitad o menos.
+
+</details>
+
+<details>
+<summary><b>Mascotas en la pantalla</b></summary>
+
+<br>
+
+Se prenden en el panel. Cerca de un borde se anclan. Al pasar el mouse muestran la cuota, con un clic abren el panel y con clic derecho se esconden.
+
+</details>
+
+<details>
+<summary><b>Solo Claude o solo ChatGPT</b></summary>
+
+<br>
+
+Quota muestra los servicios cuya CLI tengas instalada. Si tienes ambas y usas una, esconde la otra en **Más**, en la fila **Mostrar**: no la consulta ni te avisa de ella.
+
+</details>
+
+<details>
+<summary><b>Inicio, teclado y versiones nuevas</b></summary>
+
+<br>
+
+Quota se abre sola al iniciar el Mac; eso se cambia en **Más** (⌘K). Ese menú se recorre con las flechas: Enter elige y Esc lo cierra.
+
+Busca una versión nueva cada día en este repo y la instala cuando no estás mirando el panel. En **Más** puedes apagar eso con **Automática**, o apretar **Buscar** para revisar al tiro. Cada versión va firmada y Quota rechaza las que no calzan con esa firma. De eso se encarga [Sparkle](https://sparkle-project.org).
+
+</details>
 
 ## Dashboard web
 
@@ -115,8 +180,10 @@ Todo corre en tu computador y nadie más ve tu uso. El uso sale de cada CLI, sin
 
 Ambas salidas pueden cambiar cuando se actualizan las CLI. Si una deja de leerse, el dashboard muestra el error en su tarjeta.
 
-### Tests
+## Desarrollo
 
-```bash
-npm test
-```
+Los tests de la app corren con `swift test` dentro de `mac`, y los del dashboard con `npm test`.
+
+Para publicar una versión, sube `VERSION` y `BUILD_NUMBER` en `mac/build-app.sh`, corre `./mac/build-app.sh --zip` y agrega `Quota.zip` y `appcast.xml` a un release `v<versión>`. Las apps instaladas se enteran por `appcast.xml`. La llave que firma está en el llavero de quien publica.
+
+Está inspirada en [CodexBar](https://github.com/steipete/CodexBar), de Peter Steinberger, pero no usa su código.
