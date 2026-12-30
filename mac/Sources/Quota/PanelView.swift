@@ -136,22 +136,16 @@ private struct ProviderSection: View {
 
             switch store.problems[provider] {
             case .missingTool:
-                Link(destination: provider.installPage) {
-                    Row(symbol: .install, provider: provider, title: "Instala \(provider.toolName)", detail: "Quota lee tu cuota desde ahí") {
-                        CenteredSymbol(name: "arrow.up.right", size: 11, color: theme.ink.opacity(0.5)).frame(width: 16, height: 16)
-                    }
-                    .contentShape(.rect)
+                Row(symbol: .install, provider: provider, title: "Falta \(provider.toolName)", detail: "Quota lee tu cuota desde ahí") {
+                    chip("Instalar") { NSWorkspace.shared.open(provider.installPage) }
                 }
-                .buttonStyle(.plain)
             case .signedOut:
-                Button { Task { await provider.signIn() } } label: {
-                    Row(symbol: .signIn, provider: provider, title: "Inicia sesión en \(provider.toolName)", detail: "Haz clic y sigue los pasos en la Terminal") {
-                        CenteredSymbol(name: "arrow.up.right", size: 11, color: theme.ink.opacity(0.5)).frame(width: 16, height: 16)
+                Row(symbol: .signIn, provider: provider, title: "Sin sesión", detail: "En \(provider.toolName)") {
+                    HStack(spacing: 6) {
+                        notUsed
+                        chip("Conectar") { Task { await provider.signIn() } }
                     }
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                notUsed
             case .busy:
                 Text(Copy.busy(provider, readAt: store.readAt[provider]))
                     .themeFont(11)
@@ -159,12 +153,15 @@ private struct ProviderSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 4)
             case .failed(let error):
-                Text(LocalizedStringKey(error))
-                    .themeFont(11.5)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 5)
-                notUsed
+                HStack(spacing: 10) {
+                    Text(LocalizedStringKey(error))
+                        .themeFont(11.5)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    notUsed
+                }
+                .padding(.vertical, 5)
             case nil: EmptyView()
             }
             if let usage = store.usages[provider] {
@@ -201,13 +198,13 @@ private struct ProviderSection: View {
     }
 
     @ViewBuilder private var notUsed: some View {
-        if store.providers.count > 1 {
-            Button { store.toggle(provider) } label: {
-                Chip(title: "No uso \(provider.name)", isOn: false, inkOpacity: 0.85, isHighlighted: false)
-            }
+        if store.providers.count > 1 { chip("No lo uso", isMain: false) { store.toggle(provider) } }
+    }
+
+    private func chip(_ title: String, isMain: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Chip(title: title, isOn: isMain, inkOpacity: 0.85, isHighlighted: false).contentShape(.rect) }
             .buttonStyle(.plain)
-            .padding(.bottom, 5)
-        }
+            .accessibilityLabel("\(title): \(provider.name)")
     }
 
     private func expiration(of resets: FreeResets) -> String? {
