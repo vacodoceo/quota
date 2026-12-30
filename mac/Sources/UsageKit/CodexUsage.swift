@@ -54,11 +54,11 @@ enum CodexUsage {
             envelope(line).map { $0.id == 2 || $0.error != nil } ?? false
         }
         guard let last = lines.last, let envelope = envelope(last) else {
-            throw UsageError(message: "Codex se cerró antes de responder. Prueba actualizando la CLI.")
+            throw UnexpectedAnswerError()
         }
         if let error = envelope.error { throw failure(error.message) }
         guard let response = try? JSONDecoder().decode(Response.self, from: Data(last.utf8)) else {
-            throw UsageError(message: "No entendí la respuesta de Codex. Quizás cambió con una actualización.")
+            throw UnexpectedAnswerError()
         }
         return usage(from: response.result)
     }
@@ -68,6 +68,8 @@ enum CodexUsage {
         Logger(subsystem: "com.vernercodoceo.quota", category: "codex").error("\(message, privacy: .public)")
         func mentions(_ signs: String...) -> Bool { signs.contains { message.localizedCaseInsensitiveContains($0) } }
         if mentions("401 Unauthorized", "authentication required", "sign in", "signing in", "log in", "logged out") { return SignedOutError() }
+        // This version doesn't have the request.
+        if mentions("unknown variant", "method not found") { return UnexpectedAnswerError() }
         if mentions("429 Too Many") { return BusyProviderError() }
         if mentions("error sending request") { return UsageError(message: "No hay conexión con ChatGPT. Quota lo intenta de nuevo sola.") }
         return UsageError(message: "Codex no pudo leer tu cuota. Quota lo intenta de nuevo sola.")

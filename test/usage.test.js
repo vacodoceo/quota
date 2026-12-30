@@ -39,8 +39,12 @@ test('parses claude limits that include their progress', () => {
 })
 
 test('fails when claude prints no limits', () => {
-  assert.throws(() => parseClaudeUsage('You are using an API key'), /no está usando tu suscripción/)
+  assert.throws(() => parseClaudeUsage('Estimated cost:        $0.0000\nTotal duration (API):  0s'), /no está usando tu suscripción/)
   assert.throws(() => parseClaudeUsage('You are currently using your subscription'), /por ahora/)
+  assert.throws(() => parseClaudeUsage('You are currently using your overages'), /por ahora/)
+  for (const text of ['', 'Something else', 'Current session: 3% left', 'Session 3%\nCurrent week (Fable): 0% used']) {
+    assert.throws(() => parseClaudeUsage(text), /claude update/)
+  }
 })
 
 test('parses resets across the year, without a date and with minutes', () => {

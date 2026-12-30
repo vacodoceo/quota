@@ -10,7 +10,7 @@ enum Copy {
             case .missingTool: "Sin conectar"
             case .signedOut: "Sin sesión"
             case .busy: "Sin datos por ahora"
-            case .failed: "No pude leerlo"
+            case .unexpected, .failed: "No pude leerlo"
             }
         }
         guard limit.isGeneral else { return "\(limit.label): \(percent(limit.remainingPercent))" }
@@ -28,6 +28,13 @@ enum Copy {
         guard let readAt else { return "\(provider.name) no entrega el dato por ahora. Quota vuelve a intentarlo solo." }
         let moment = Calendar.current.isDateInToday(readAt) ? "las \(time(readAt))" : "\(day(readAt)), \(time(readAt))"
         return "Sin datos nuevos por ahora. Estos son de \(moment)."
+    }
+
+    /// Whichever is outdated: Quota, when there is a new version, or else the CLI.
+    static func update(_ provider: Provider, isQuotaOutdated: Bool) -> (title: String, detail: String) {
+        isQuotaOutdated
+            ? ("Actualiza Quota", "No entiende a \(provider.toolName)")
+            : ("Actualiza \(provider.toolName)", "Quota no entendió su respuesta")
     }
 
     static func renewal(on date: Date?, now: Date) -> String {

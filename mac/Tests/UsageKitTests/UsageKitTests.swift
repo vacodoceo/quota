@@ -52,10 +52,36 @@ private let now = date("2026-12-29T14:00:00Z")
 }
 
 @Test func failsWhenClaudePrintsNoLimits() {
-    #expect(throws: SignedOutError.self) { try ClaudeUsage.parse("You are using an API key", now: now) }
+    #expect(throws: SignedOutError.self) { try ClaudeUsage.parse("Estimated cost:        $0.0000\nTotal duration (API):  0s", now: now) }
     #expect(throws: BusyProviderError.self) {
         try ClaudeUsage.parse("You are currently using your subscription to power your Claude Code usage", now: now)
     }
+    #expect(throws: BusyProviderError.self) {
+        try ClaudeUsage.parse("You are currently using your overages to power your Claude Code usage.", now: now)
+    }
+}
+
+@Test(arguments: [
+    "",
+    "Something else",
+    "Current session: 3% left",
+    "Session limit 3%\nCurrent week (Fable): 0% used · resets Jan 5, 2027 at 7pm (America/Santiago)",
+    "Current session: 3 % used\nCurrent week (all models): 2% used",
+])
+func noticesClaudeAnswersItCannotRead(text: String) {
+    #expect(throws: UnexpectedAnswerError.self) { try ClaudeUsage.parse(text, now: now) }
+}
+
+@Test func ignoresNewClaudeLinesNextToTheGeneralLimits() throws {
+    let text = """
+    Current session: 3% used
+    Current week (all models): 2% used
+    Extra credits: 5% spent
+
+    What's contributing to your usage?
+      71%  Start fresh when you switch tasks · run /clear
+    """
+    #expect(try ClaudeUsage.parse(text, now: now).limits.count == 2)
 }
 
 @Test(arguments: [
@@ -179,6 +205,7 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
     ]
     for message in signedOut { #expect(CodexUsage.failure(message) is SignedOutError) }
     #expect(CodexUsage.failure("GET https://chatgpt.com failed: 429 Too Many Requests") is BusyProviderError)
+    #expect(CodexUsage.failure("Invalid request: unknown variant `account/rateLimits/read`, expected one of `initialize`") is UnexpectedAnswerError)
     for message in ["error sending request for url (https://chatgpt.com)", "GET https://chatgpt.com failed: 503 Service Unavailable; body={}"] {
         let error = CodexUsage.failure(message)
         #expect(error is UsageError)

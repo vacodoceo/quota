@@ -64,9 +64,15 @@ export function parseReset(text, now = new Date()) {
 }
 
 export function parseClaudeUsage(text, now = new Date()) {
-  const limits = text.split('\n').flatMap((line) => {
+  // What follows are tips, with percentages of their own.
+  const [quota] = text.split("What's contributing")
+  const unread = []
+  const limits = quota.split('\n').flatMap((line) => {
     const match = line.trim().match(LIMIT_LINE)
-    if (!match) return []
+    if (!match) {
+      if (line.includes('%')) unread.push(line.trim())
+      return []
+    }
     const [, window, scope, used, reset] = match
     const general = !scope || scope === 'all models'
     const label = window === 'session' ? 'Sesión (5 h)' : 'Semana'
@@ -81,9 +87,15 @@ export function parseClaudeUsage(text, now = new Date()) {
     ]
   })
 
+  // Missing a general limit would show the wrong quota. Anything else new can wait.
+  const missesGeneral = unread.some((line) => /^Current (session|week \(all models\))/.test(line))
+  const unexpected = new Error('No entendí la respuesta de Claude Code. Corre `claude update` y actualiza este panel.')
+  if (missesGeneral || (unread.length && !limits.some((limit) => limit.general))) throw unexpected
   if (!limits.length) {
     // The CLI leaves the limits out, without an error, when Anthropic rejects the request for asking too often.
-    if (text.includes('using your subscription')) throw new Error('Claude no entrega el dato por ahora. Prueba en unos minutos.')
+    if (/using your (subscription|overages)/.test(text)) throw new Error('Claude no entrega el dato por ahora. Prueba en unos minutos.')
+    // Without a subscription it sums up what the session cost.
+    if (!text.includes('cost:')) throw unexpected
     throw new Error('Claude no está usando tu suscripción. Corre `claude` y entra a tu cuenta con `/login`.')
   }
   return { limits, freeResets: null }

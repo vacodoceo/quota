@@ -51,14 +51,29 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// A shell script that signs in, with the same PATH that finds the CLI.
+    public var updateCommand: String {
+        switch self {
+        case .chatGPT: "codex update"
+        case .claude: "claude update"
+        }
+    }
+
     public func loginScript() async -> String {
+        await script(running: loginCommand, ending: "Listo. Vuelve a Quota para ver tu cuota.")
+    }
+
+    public func updateScript() async -> String {
+        await script(running: updateCommand, ending: "Listo. Vuelve a Quota. Si sigue sin leer tu cuota, espera su próxima versión.")
+    }
+
+    /// A shell script with the same PATH that finds the CLI.
+    private func script(running command: String, ending: String) async -> String {
         let path = await CommandLineTool.searchPath.value.replacingOccurrences(of: "'", with: "'\\''")
         return """
         #!/bin/sh
         export PATH='\(path)'
         clear
-        if \(loginCommand); then printf '\\nListo. Vuelve a Quota para ver tu cuota.\\n'; fi
+        if \(command); then printf '\\n\(ending)\\n'; fi
 
         """
     }
@@ -172,6 +187,11 @@ public struct MissingToolError: LocalizedError, Sendable {
 /// The CLI has no valid session for the subscription, and only the user can start one.
 public struct SignedOutError: LocalizedError, Sendable {
     public var errorDescription: String? { "La sesión se cerró." }
+}
+
+/// The CLI answered something Quota doesn't know how to read, so one of the two is outdated.
+public struct UnexpectedAnswerError: LocalizedError, Sendable {
+    public var errorDescription: String? { "No entendí la respuesta." }
 }
 
 /// The provider is limiting how often it can be asked. Nothing is wrong with the user's session.

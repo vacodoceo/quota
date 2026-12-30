@@ -4,6 +4,8 @@ import UsageKit
 
 enum ReadProblem: Equatable {
     case missingTool, signedOut, busy
+    /// The CLI and Quota don't understand each other.
+    case unexpected
     case failed(String)
 
     init(_ error: any Error) {
@@ -11,6 +13,7 @@ enum ReadProblem: Equatable {
         case is MissingToolError: .missingTool
         case is SignedOutError: .signedOut
         case is BusyProviderError: .busy
+        case is UnexpectedAnswerError: .unexpected
         default: .failed(error.localizedDescription)
         }
     }
@@ -33,6 +36,7 @@ final class UsageStore {
     private var choices: [Provider: Bool] = [:]
 
     @ObservationIgnored var onAlerts: ([QuotaAlert]) -> Void = { _ in }
+    @ObservationIgnored var onUnexpectedAnswer: () -> Void = {}
     @ObservationIgnored private var lastSeen = Preferences.lastSeen
     @ObservationIgnored private var pausedUntil: [Provider: Date] = [:]
 
@@ -61,7 +65,7 @@ final class UsageStore {
         switch problems[provider] {
         case nil: usages[provider] != nil
         case .busy: true
-        case .missingTool, .signedOut, .failed: false
+        case .missingTool, .signedOut, .unexpected, .failed: false
         }
     }
 
@@ -147,6 +151,7 @@ final class UsageStore {
                     updatedAt = .now
                 case .failure(let error):
                     let problem = ReadProblem(error)
+                    if problem == .unexpected, problems[provider] != .unexpected { onUnexpectedAnswer() }
                     problems[provider] = problem
                     if problem == .missingTool { usages[provider] = nil }
                     pausedUntil[provider] = problem == .busy ? .now + Self.busyPause : nil

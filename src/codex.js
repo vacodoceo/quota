@@ -45,6 +45,8 @@ export function parseCodexUsage({ rateLimits, rateLimitsByLimitId, rateLimitRese
 // Codex passes on the server's raw answer, which means nothing to whoever reads it.
 function explain(message) {
   if (/401 Unauthorized|authentication required|sign(ing)? in|log in/i.test(message)) return 'Tu sesión de Codex se cerró. Corre `codex login`.'
+  // This version doesn't have the request.
+  if (/unknown variant|method not found/i.test(message)) return 'No entendí a Codex. Corre `codex update` y actualiza este panel.'
   return 'Codex no pudo leer tu cuota. Prueba de nuevo en unos minutos.'
 }
 
@@ -63,7 +65,7 @@ function requestRateLimits() {
     child.on('error', (error) =>
       finish(reject, error.code === 'ENOENT' ? new Error('No encontré la CLI de Codex. Instálala y corre `codex login`.') : error),
     )
-    child.on('exit', () => finish(reject, new Error('Codex se cerró antes de responder. Prueba actualizando la CLI.')))
+    child.on('exit', () => finish(reject, new Error('Codex se cerró antes de responder. Corre `codex update`.')))
     child.stdin.on('error', () => {})
 
     createInterface({ input: child.stdout }).on('line', (line) => {

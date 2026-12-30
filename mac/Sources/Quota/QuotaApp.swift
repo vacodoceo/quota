@@ -15,6 +15,7 @@ struct QuotaApp: App {
         let notifier = Notifier()
         let updater = Updater()
         store.onAlerts = { [unowned store] in notifier.send($0, usages: store.usages) }
+        store.onUnexpectedAnswer = { Task { await updater.look() } }
         notifier.start()
         store.startPolling()
         updater.start()
@@ -37,7 +38,7 @@ struct QuotaApp: App {
         self.updater = updater
         let pets = Pets(store: store, notifier: notifier, updater: updater)
         self.pets = pets
-        welcome = Welcome(store: store, notifier: notifier, pets: pets)
+        welcome = Welcome(store: store, notifier: notifier, updater: updater, pets: pets)
     }
 
     /// Only once, so turning it off in the menu sticks.

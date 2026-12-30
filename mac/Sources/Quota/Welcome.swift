@@ -7,16 +7,18 @@ import UsageKit
 final class Welcome: NSObject, NSWindowDelegate {
     private let store: UsageStore
     private let notifier: Notifier
+    private let updater: Updater
     private let pets: Pets
     private let progress = WelcomeProgress()
     private var window: NSWindow?
     private var pointer: NSPanel?
     private var panelOpening: (any NSObjectProtocol)?
 
-    init(store: UsageStore, notifier: Notifier, pets: Pets) {
+    init(store: UsageStore, notifier: Notifier, updater: Updater, pets: Pets) {
         self.store = store
         self.pets = pets
         self.notifier = notifier
+        self.updater = updater
         super.init()
         Task { if Preferences.needsWelcome { show() } }
     }
@@ -33,6 +35,7 @@ final class Welcome: NSObject, NSWindowDelegate {
         let content = NSHostingView(rootView: WelcomeView(
             store: store,
             notifier: notifier,
+            updater: updater,
             progress: progress,
             onStep: { [weak self] in self?.arrive(at: $0) },
             onPets: { [weak self] in await self?.movePets(out: $0, spot: $1) }
@@ -153,6 +156,7 @@ struct WelcomeView: View {
 
     let store: UsageStore
     let notifier: Notifier
+    let updater: Updater
     let progress: WelcomeProgress
     let onStep: (WelcomeStep) -> Void
     let onPets: (Bool, CGRect) async -> Void
@@ -174,9 +178,14 @@ struct WelcomeView: View {
     private var style: BuddyStyle { buddy.style(on: .now) }
     private var connected: [Provider] { Provider.allCases.filter { !store.isHidden($0) && store.isConnected($0) } }
     private var pending: [Provider] { Provider.allCases.filter { !store.isHidden($0) && !store.isConnected($0) } }
-    /// Without any account there is nothing to show. A failed read doesn't count, since the user can't fix it.
+    /// Without any account there is nothing to show. A failed read doesn't count, since the user may not be able to fix it.
     private var canContinue: Bool {
-        step != .accounts || !connected.isEmpty || pending.contains { if case .failed = store.problems[$0] { true } else { false } }
+        step != .accounts || !connected.isEmpty || pending.contains {
+            switch store.problems[$0] {
+            case .unexpected, .failed: true
+            case .missingTool, .signedOut, .busy, nil: false
+            }
+        }
     }
 
     private var accountsHint: String? {
@@ -265,7 +274,7 @@ struct WelcomeView: View {
             }
         case .pets: PetsScene(style: style, providers: store.providers, arePetsOut: arePetsOut, spot: $petsSpot)
         case .alerts: AlertScene()
-        case .home: MenuBarScene(style: style, store: store)
+        case .home: MenuBarScene(style: style, store: store, updater: updater)
         }
     }
 
@@ -283,7 +292,7 @@ struct WelcomeView: View {
             }
         case .accounts:
             VStack(spacing: 8) {
-                ForEach(Provider.allCases) { AccountRow(provider: $0, store: store) }
+                ForEach(Provider.allCases) { AccountRow(provider: $0, store: store, updater: updater) }
                 Text(accountsHint ?? " ")
                     .themeFont(11).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 2)
                     .accessibilityHidden(accountsHint == nil)
@@ -421,6 +430,7 @@ private struct StyleButton: View {
 private struct AccountRow: View {
     let provider: Provider
     let store: UsageStore
+    let updater: Updater
 
     var body: some View {
         let usage = store.usages[provider]
@@ -438,6 +448,9 @@ private struct AccountRow: View {
                     case .signedOut:
                         notUsed
                         chip("Conectar") { Task { await provider.signIn() } }
+                    case .unexpected:
+                        notUsed
+                        chip("Actualizar") { updater.fix(provider) }
                     case .failed: notUsed
                     case .busy, nil:
                         if let limit = usage?.keyLimit { Text(Copy.percent(limit.remainingPercent)).themeFont(13, .semibold).monospacedDigit() }
@@ -457,6 +470,7 @@ private struct AccountRow: View {
         return switch store.problems[provider] {
         case .missingTool: "Falta \(provider.toolName)"
         case .signedOut: "Falta iniciar sesión"
+        case .unexpected: Copy.update(provider, isQuotaOutdated: updater.hasNewVersion).title
         case .failed: "No pude leerlo. Reintentando…"
         case .busy, nil: store.usages[provider] != nil ? "Conectado con \(provider.toolName)" : store.problems[provider] == nil ? "Revisando…" : "El dato llega en unos minutos"
         }
@@ -591,6 +605,7 @@ private struct MenuBarScene: View {
 
     let style: BuddyStyle
     let store: UsageStore
+    let updater: Updater
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -601,7 +616,7 @@ private struct MenuBarScene: View {
                 .background(theme.ink.opacity(0.14), in: .rect(cornerRadius: 5))
         } content: {
             Color.clear.overlay(alignment: .topTrailing) {
-                PanelQuotas(store: store, now: .now)
+                PanelQuotas(store: store, updater: updater, now: .now)
                     .frame(width: PanelView.width)
                     .fixedSize()
                     .background { PanelBackground() }

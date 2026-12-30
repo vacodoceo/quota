@@ -18,10 +18,15 @@ enum ClaudeUsage {
         // Some versions add how far the window is: "1% used · 1h 56m of 5h · resets …".
         let pattern = /Current (session|week)(?: \((.+?)\))?: (\d+(?:\.\d+)?)% used(?:.* · resets ([^·]+?))?(?: · .+)?/
 
-        let limits = text.split(separator: "\n").compactMap { line -> UsageLimit? in
-            guard let match = line.trimmingCharacters(in: .whitespaces).wholeMatch(of: pattern),
-                  let usedPercent = Double(match.3)
-            else { return nil }
+        // What follows are tips, with percentages of their own.
+        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .prefix { !$0.hasPrefix("What's contributing") }
+        var unread: [String] = []
+        let limits = lines.compactMap { line -> UsageLimit? in
+            guard let match = line.wholeMatch(of: pattern), let usedPercent = Double(match.3) else {
+                if line.contains("%") { unread.append(line) }
+                return nil
+            }
 
             let isSession = match.1 == "session"
             let window: TimeInterval = isSession ? 5 * 3600 : 7 * 86400
@@ -34,10 +39,14 @@ enum ClaudeUsage {
                 resetsAt: match.4.flatMap { parseReset(String($0), now: now) }
             )
         }
+        // Missing a general limit would show the wrong quota. Anything else new can wait.
+        let missesGeneral = unread.contains { $0.hasPrefix("Current session") || $0.hasPrefix("Current week (all models)") }
+        if missesGeneral || (!unread.isEmpty && !limits.contains(where: \.isGeneral)) { throw UnexpectedAnswerError() }
         guard !limits.isEmpty else {
             // The CLI leaves the limits out, without an error, when Anthropic rejects the request for asking too often.
-            if text.contains("using your subscription") { throw BusyProviderError() }
-            throw SignedOutError()
+            if text.contains("using your subscription") || text.contains("using your overages") { throw BusyProviderError() }
+            // Without a subscription it sums up what the session cost.
+            throw text.contains("cost:") ? SignedOutError() : UnexpectedAnswerError()
         }
         return Usage(limits: limits, freeResets: nil)
     }

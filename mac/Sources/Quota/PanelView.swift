@@ -24,7 +24,7 @@ struct PanelView: View {
 
     private func panel(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            PanelQuotas(store: store, now: now)
+            PanelQuotas(store: store, updater: updater, now: now)
             PetsRow()
             AlertsNotice(notifier: notifier)
             ActionBar(store: store, showsActions: $showsActions)
@@ -46,6 +46,7 @@ struct PanelView: View {
 /// The characters and every limit. The welcome window shows it too.
 struct PanelQuotas: View {
     let store: UsageStore
+    let updater: Updater
     let now: Date
 
     var body: some View {
@@ -56,7 +57,7 @@ struct PanelQuotas: View {
             .padding(14)
             Hairline()
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(store.providers) { ProviderSection(provider: $0, store: store, now: now) }
+                ForEach(store.providers) { ProviderSection(provider: $0, store: store, updater: updater, now: now) }
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 8)
@@ -118,6 +119,7 @@ private struct ProviderTile: View {
 private struct ProviderSection: View {
     let provider: Provider
     let store: UsageStore
+    let updater: Updater
     let now: Date
 
     @Environment(\.theme) private var theme
@@ -145,6 +147,11 @@ private struct ProviderSection: View {
                         notUsed
                         chip("Conectar") { Task { await provider.signIn() } }
                     }
+                }
+            case .unexpected:
+                let update = Copy.update(provider, isQuotaOutdated: updater.hasNewVersion)
+                Row(symbol: .install, provider: provider, title: update.title, detail: update.detail) {
+                    chip("Actualizar") { updater.fix(provider) }
                 }
             case .busy:
                 Text(Copy.busy(provider, readAt: store.readAt[provider]))
