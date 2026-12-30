@@ -44,6 +44,25 @@ public enum Provider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    public var loginCommand: String {
+        switch self {
+        case .chatGPT: "codex login"
+        case .claude: "claude auth login"
+        }
+    }
+
+    /// A shell script that signs in, with the same PATH that finds the CLI.
+    public func loginScript() async -> String {
+        let path = await CommandLineTool.searchPath.value.replacingOccurrences(of: "'", with: "'\\''")
+        return """
+        #!/bin/sh
+        export PATH='\(path)'
+        clear
+        if \(loginCommand); then printf '\\nListo. Abre Quota de nuevo para ver tu cuota.\\n'; fi
+
+        """
+    }
+
     public var installPage: URL {
         switch self {
         case .chatGPT: URL(string: "https://developers.openai.com/codex/cli")!
@@ -146,6 +165,11 @@ public struct MissingToolError: LocalizedError, Sendable {
     let name: String
 
     public var errorDescription: String? { "No encontré la CLI `\(name)`. Instálala e inicia sesión." }
+}
+
+/// The CLI has no valid session for the subscription, and only the user can start one.
+public struct SignedOutError: LocalizedError, Sendable {
+    public var errorDescription: String? { "La sesión se cerró." }
 }
 
 /// The provider is limiting how often it can be asked. Nothing is wrong with the user's session.

@@ -8,6 +8,7 @@ enum Copy {
             return switch problem {
             case nil: "Preguntando…"
             case .missingTool: "Sin conectar"
+            case .signedOut: "Sin sesión"
             case .busy: "Sin datos por ahora"
             case .failed: "No pude leerlo"
             }

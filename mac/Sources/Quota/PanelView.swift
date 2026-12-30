@@ -143,6 +143,15 @@ private struct ProviderSection: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+            case .signedOut:
+                Button { Task { await provider.signIn() } } label: {
+                    Row(symbol: .signIn, provider: provider, title: "Inicia sesión en \(provider.toolName)", detail: "Haz clic y sigue los pasos en la Terminal") {
+                        CenteredSymbol(name: "arrow.up.right", size: 11, color: theme.ink.opacity(0.5)).frame(width: 16, height: 16)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                notUsed
             case .busy:
                 Text(Copy.busy(provider, readAt: store.readAt[provider]))
                     .themeFont(11)
@@ -155,13 +164,7 @@ private struct ProviderSection: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 5)
-                if store.providers.count > 1 {
-                    Button { store.toggle(provider) } label: {
-                        Chip(title: "No uso \(provider.name)", isOn: false, inkOpacity: 0.85, isHighlighted: false)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 5)
-                }
+                notUsed
             case nil: EmptyView()
             }
             if let usage = store.usages[provider] {
@@ -187,6 +190,16 @@ private struct ProviderSection: View {
                         .foregroundStyle(resets.available == 0 ? .secondary : .primary)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var notUsed: some View {
+        if store.providers.count > 1 {
+            Button { store.toggle(provider) } label: {
+                Chip(title: "No uso \(provider.name)", isOn: false, inkOpacity: 0.85, isHighlighted: false)
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 5)
         }
     }
 

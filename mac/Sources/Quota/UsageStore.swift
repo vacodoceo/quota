@@ -3,12 +3,13 @@ import Observation
 import UsageKit
 
 enum ReadProblem: Equatable {
-    case missingTool, busy
+    case missingTool, signedOut, busy
     case failed(String)
 
     init(_ error: any Error) {
         self = switch error {
         case is MissingToolError: .missingTool
+        case is SignedOutError: .signedOut
         case is BusyProviderError: .busy
         default: .failed(error.localizedDescription)
         }
@@ -65,7 +66,7 @@ final class UsageStore {
             usages[provider] = lastSeen[provider.rawValue]
             Task {
                 while isRefreshing { try? await Task.sleep(for: .seconds(0.5)) }
-                await refresh(only: provider)
+                await refresh(only: [provider])
             }
         }
         Preferences.providerChoices = Dictionary(uniqueKeysWithValues: choices.map { ($0.rawValue, $1) })
@@ -88,14 +89,19 @@ final class UsageStore {
     }
 
     func refreshIfStale() async {
-        if let updatedAt, Date.now.timeIntervalSince(updatedAt) < Self.staleAfter { return }
+        if let updatedAt, Date.now.timeIntervalSince(updatedAt) < Self.staleAfter {
+            // Whoever just fixed a problem comes back to see it gone.
+            let broken = problems.filter { $0.value != .busy }.keys
+            if !broken.isEmpty { await refresh(only: Set(broken)) }
+            return
+        }
         await refresh()
     }
 
     /// `isForced` also asks the providers that wanted a pause.
-    func refresh(isForced: Bool = false, only chosen: Provider? = nil) async {
+    func refresh(isForced: Bool = false, only chosen: Set<Provider>? = nil) async {
         let providers = Provider.allCases.filter {
-            choices[$0] != false && (chosen == nil || $0 == chosen) && (isForced || pausedUntil[$0, default: .distantPast] <= .now)
+            choices[$0] != false && (chosen?.contains($0) ?? true) && (isForced || pausedUntil[$0, default: .distantPast] <= .now)
         }
         guard !isRefreshing, !providers.isEmpty else { return }
         isRefreshing = true

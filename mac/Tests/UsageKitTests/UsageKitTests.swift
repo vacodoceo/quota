@@ -36,7 +36,7 @@ private let now = date("2026-12-29T14:00:00Z")
 }
 
 @Test func failsWhenClaudePrintsNoLimits() {
-    #expect(throws: UsageError.self) { try ClaudeUsage.parse("You are using an API key", now: now) }
+    #expect(throws: SignedOutError.self) { try ClaudeUsage.parse("You are using an API key", now: now) }
     #expect(throws: BusyProviderError.self) {
         try ClaudeUsage.parse("You are currently using your subscription to power your Claude Code usage", now: now)
     }
@@ -154,4 +154,18 @@ func alertsWhenQuotaRunsLowOrRenews(hours: Double, before: Double, after: Double
     #expect(Set(picks) == [0, 1, 2, 3, 4])
     #expect(zip(picks, picks.dropFirst()).allSatisfy { $0 != $1 })
     #expect(DailyPick.index(on: now.addingTimeInterval(9 * 3600), count: 5, calendar: calendar) == picks[0])
+}
+
+@Test func codexFailuresSayWhatToDo() {
+    let signedOut = [
+        "codex account authentication required to read rate limits",
+        "failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized; content-type=text/plain; body={\n \"error\": {\n \"message\": \"Could not parse your authentication token. Please try signing in again.\"}}",
+    ]
+    for message in signedOut { #expect(CodexUsage.failure(message) is SignedOutError) }
+    #expect(CodexUsage.failure("GET https://chatgpt.com failed: 429 Too Many Requests") is BusyProviderError)
+    for message in ["error sending request for url (https://chatgpt.com)", "GET https://chatgpt.com failed: 503 Service Unavailable; body={}"] {
+        let error = CodexUsage.failure(message)
+        #expect(error is UsageError)
+        #expect(!error.localizedDescription.contains("http"))
+    }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 enum CodexUsage {
     private struct Envelope: Decodable {
@@ -55,11 +56,21 @@ enum CodexUsage {
         guard let last = lines.last, let envelope = envelope(last) else {
             throw UsageError(message: "Codex se cerró antes de responder. Prueba actualizando la CLI.")
         }
-        if let error = envelope.error { throw UsageError(message: "Codex: \(error.message)") }
+        if let error = envelope.error { throw failure(error.message) }
         guard let response = try? JSONDecoder().decode(Response.self, from: Data(last.utf8)) else {
             throw UsageError(message: "No entendí la respuesta de Codex. Quizás cambió con una actualización.")
         }
         return usage(from: response.result)
+    }
+
+    /// Codex passes on the server's raw answer, which means nothing to whoever reads it.
+    static func failure(_ message: String) -> any Error {
+        Logger(subsystem: "com.vernercodoceo.quota", category: "codex").error("\(message, privacy: .public)")
+        func mentions(_ signs: String...) -> Bool { signs.contains { message.localizedCaseInsensitiveContains($0) } }
+        if mentions("401 Unauthorized", "authentication required", "sign in", "signing in", "log in", "logged out") { return SignedOutError() }
+        if mentions("429 Too Many") { return BusyProviderError() }
+        if mentions("error sending request") { return UsageError(message: "No hay conexión con ChatGPT. Quota lo intenta de nuevo sola.") }
+        return UsageError(message: "Codex no pudo leer tu cuota. Quota lo intenta de nuevo sola.")
     }
 
     static func usage(from response: RateLimits) -> Usage {

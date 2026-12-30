@@ -2,7 +2,7 @@ import SwiftUI
 import UsageKit
 
 enum RowSymbol: CaseIterable {
-    case hours, days, model, resets, install, alerts, pets
+    case hours, days, model, resets, install, signIn, alerts, pets
 }
 
 /// A row's icon: an object drawn the way the theme draws its characters.
@@ -189,6 +189,14 @@ extension RowSymbol {
                 body: Path(roundedRect: CGRect(x: 2, y: 2, width: 22, height: 22), cornerRadius: 7),
                 details: [line(at(13, 7.8), at(13, 17.4)), line(at(9, 13.8), at(13, 17.8), at(17, 13.8))]
             )
+        case .signIn:
+            // A key.
+            IconShape(
+                body: oval(8.5, 13, 15, 15).union(Path(roundedRect: CGRect(x: 12, y: 10.5, width: 13, height: 5), cornerRadius: 2))
+                    .union(Path(roundedRect: CGRect(x: 19.5, y: 12, width: 4.5, height: 8), cornerRadius: 1.6)),
+                details: [line(at(7, 13), at(7.4, 13))],
+                detailWidth: 4
+            )
         case .alerts:
             IconShape(
                 body: Path { path in
@@ -237,6 +245,9 @@ extension RowSymbol {
         case .install:
             ["....#####....", "....#ooo#....", "....#ooo#....", "....#ooo#....", ".####ooo####.", ".#ooooooooo#.", "..#ooooooo#..",
              "...#ooooo#...", "....#ooo#....", ".....#o#.....", "......#......", ".............", "..#########.."]
+        case .signIn:
+            [".............", ".............", "..####.......", ".#oooo#......", "#oooooo######", "#oo##ooooooo#", "#oo##ooooooo#",
+             "#oooooo###oo#", ".#oooo#..#oo#", "..####...####"]
         case .alerts:
             ["......#......", "....##o##....", "...#ooooo#...", "..#oowoooo#..", "..#owooooo#..", "..#ooooooo#..", "..#ooooooo#..",
              ".#ooooooooo#.", "#ooooooooooo#", "#############", "....#ooo#....", ".....###....."]

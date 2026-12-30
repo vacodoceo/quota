@@ -42,6 +42,12 @@ export function parseCodexUsage({ rateLimits, rateLimitsByLimitId, rateLimitRese
   }
 }
 
+// Codex passes on the server's raw answer, which means nothing to whoever reads it.
+function explain(message) {
+  if (/401 Unauthorized|authentication required|sign(ing)? in|log in/i.test(message)) return 'Tu sesión de Codex se cerró. Corre `codex login`.'
+  return 'Codex no pudo leer tu cuota. Prueba de nuevo en unos minutos.'
+}
+
 function requestRateLimits() {
   return new Promise((resolve, reject) => {
     const child = spawn('codex', ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'] })
@@ -67,7 +73,7 @@ function requestRateLimits() {
       } catch {
         return
       }
-      if (message.error) return finish(reject, new Error(`Codex: ${message.error.message}`))
+      if (message.error) return finish(reject, new Error(explain(message.error.message)))
       if (message.id === 1) {
         send({ method: 'initialized' })
         send({ id: 2, method: 'account/rateLimits/read' })
