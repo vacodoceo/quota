@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import SwiftUI
 import UsageKit
 
@@ -13,6 +14,9 @@ struct PetsPlace: Codable, Equatable {
 final class Pets {
     private static let edge: CGFloat = 10
     private static let snapDistance: CGFloat = 70
+    /// Longer than the animation between two desktops, which also covers them.
+    private static let vanishedAfter: Duration = .seconds(2)
+    private static let log = Logger(subsystem: "com.vernercodoceo.quota", category: "pets")
 
     private let store: UsageStore
     private let notifier: Notifier
@@ -21,6 +25,9 @@ final class Pets {
     private var window: NSPanel?
     private var bubble: NSPanel?
     private var popover: NSPopover?
+    private var vanishing: Task<Void, Never>?
+    /// Already replaced without being seen since, so something else hides them, like the lock screen.
+    private var didReplace = false
 
     init(store: UsageStore, notifier: Notifier, updater: Updater) {
         self.store = store
@@ -32,7 +39,42 @@ final class Pets {
                 Task { @MainActor in self?.update() }
             }
         }
+        center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.watch() }
+        }
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.didReplace = false
+                    self?.watch()
+                }
+            }
+        }
         Task { update() }
+    }
+
+    /// Sometimes macOS stops drawing their window when changing desktops, though it says the window is there. Only a new
+    /// window comes back.
+    private func watch() {
+        guard let window, !window.occlusionState.contains(.visible) else {
+            vanishing?.cancel()
+            vanishing = nil
+            didReplace = false
+            return
+        }
+        guard vanishing == nil, !didReplace else { return }
+        vanishing = Task {
+            try? await Task.sleep(for: Self.vanishedAfter)
+            guard !Task.isCancelled else { return }
+            vanishing = nil
+            guard self.window === window, !state.isJumping, popover?.isShown != true else { return }
+            Self.log.notice("Replacing a window that vanished")
+            didReplace = true
+            hideBubble()
+            window.orderOut(nil)
+            self.window = nil
+            update()
+        }
     }
 
     /// `isJumping` leaves them ready to come out of somewhere else.
