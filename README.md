@@ -1,12 +1,22 @@
 # Uso de Quota
 
-La primera lectura ya está guardada. Los números por día aparecen desde la segunda.
+```mermaid
+xychart-beta
+  title "Quotas en uso por día, aproximado"
+  x-axis ["31/12"]
+  y-axis "Consultas" 0 --> 5
+  bar [3]
+```
+
+| Día | En uso (aprox.) | Descargas |
+| --- | ---: | ---: |
+| 2026-12-31 | 3 | 3 |
 
 Cada fila cuenta lo que pasó desde la lectura anterior. Se lee una vez al día, en la mañana de Chile.
 
 - **En uso:** cada Quota con actualizaciones automáticas consulta una vez al día si hay una versión nueva, y GitHub cuenta esas consultas. Es una estimación: apretar **Buscar** suma otra, y un Mac apagado o con las actualizaciones apagadas no suma.
 - **Descargas:** instalaciones nuevas y actualizaciones, juntas. Suben cuando sale una versión.
 
-En total, Quota se ha descargado 34 veces.
+En total, Quota se ha descargado 37 veces.
 
 Quota no envía datos de uso. Estos números son los contadores públicos de descargas de GitHub.
